@@ -375,6 +375,11 @@ public struct SettingsView: View {
                 LabeledContent("Website") {
                     Link("pano-app.com", destination: Self.websiteURL).pointer()
                 }
+                if !supportsAutoPaste {
+                    LabeledContent("App Store") {
+                        Link("Rate Pano", destination: Self.appStoreReviewURL).pointer()
+                    }
+                }
             }
             if let update {
                 updatesSection(update)
@@ -508,6 +513,8 @@ public struct SettingsView: View {
 
     private static let websiteURL = URL(string: "https://pano-app.com") ?? URL(fileURLWithPath: "/")
     private static let githubURL = URL(string: "https://github.com/theshiver/pano-app") ?? URL(fileURLWithPath: "/")
+    private static let appStoreReviewURL =
+        URL(string: "https://apps.apple.com/app/id6812981549?action=write-review") ?? URL(fileURLWithPath: "/")
     private static let autoPasteGuideURL =
         URL(string: "https://pano-app.com/auto-paste-setup/") ?? URL(fileURLWithPath: "/")
 

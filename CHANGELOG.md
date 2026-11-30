@@ -6,6 +6,20 @@ All notable changes to Pano are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-11-30
+
+### Added
+
+- Direct Mac App Store rating links in the menu bar (`Rate on App Store…`) and
+  `Settings → About` (`Rate Pano`) for the Mac App Store target (`Pano`).
+
+### Fixed
+
+- Moved the native Mac App Store review prompt out of `deliverPaste` (where the
+  non-activating panel had already closed) into `SettingsController` so StoreKit
+  presents from an active titled window and never interrupts a paste; broadened
+  eligibility to 3+ days and 15+ pastes (or 8+ pastes with a power feature).
+
 ## [1.1.1] - 2026-11-27
 
 ### Added

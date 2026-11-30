@@ -190,7 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func deliverPaste(payload: [(uti: String, data: Data)], prefs: Preferences, hint: PasteHintController) async
     {
         PasteService.write(payload)
-        ReviewPrompt.recordCopyAndPromptIfEligible(prefs: prefs)
+        ReviewPrompt.recordCopy(prefs: prefs)
         #if DIRECT_DISTRIBUTION
             let pasted = await AutoPasteService.pasteAfterHide(auto: prefs.autoPaste)
             if !pasted { hint.showIfNeeded() }
@@ -288,6 +288,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             menu.addItem(withTitle: updateTitle, action: #selector(checkForUpdates), keyEquivalent: "")
                 .target = self
+        #else
+            menu.addItem(
+                withTitle: String(localized: "Rate on App Store…"), action: #selector(rateOnAppStore),
+                keyEquivalent: ""
+            )
+            .target = self
         #endif
 
         menu.addItem(withTitle: String(localized: "Settings…"), action: #selector(openSettings), keyEquivalent: ",")
@@ -362,6 +368,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if updateService?.model.availableRelease == nil, updateService?.model.isBusy == false {
                 updateService?.check(userInitiated: true)
             }
+        }
+    #else
+        @objc private func rateOnAppStore() {
+            guard let url = ReviewPrompt.appStoreReviewURL else { return }
+            NSWorkspace.shared.open(url)
         }
     #endif
 

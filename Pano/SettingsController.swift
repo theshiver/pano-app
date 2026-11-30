@@ -136,6 +136,10 @@ final class SettingsController {
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak window, prefs] in
+            guard window?.isVisible == true, NSApp.isActive else { return }
+            ReviewPrompt.promptIfEligible(prefs: prefs)
+        }
     }
 
     private func refreshExclusions() {
