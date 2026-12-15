@@ -111,7 +111,7 @@ public final class PanelModel {
                 async let boards = (try? await store.pinboards()) ?? []
                 async let total = (try? await store.count()) ?? 0
                 async let bytes = await store.storageBytes()
-                let result = await fetch(appId.map { "app:\($0) " + searchText } ?? searchText, pinboardId: boardId)
+                let result = await fetch(searchText, pinboardId: boardId, sourceBundleId: appId)
                 guard !Task.isCancelled else { return }
                 items = result
                 apps = await rail
@@ -119,7 +119,7 @@ public final class PanelModel {
                 totalCount = await total
                 storageBytes = await bytes
             } else {
-                let result = await fetch(appId.map { "app:\($0) " + searchText } ?? searchText, pinboardId: boardId)
+                let result = await fetch(searchText, pinboardId: boardId, sourceBundleId: appId)
                 guard !Task.isCancelled else { return }
                 items = result
             }
@@ -136,10 +136,12 @@ public final class PanelModel {
         }
     }
 
-    private func fetch(_ query: String, pinboardId: Int64?) async -> [ClipListItem] {
+    private func fetch(_ query: String, pinboardId: Int64?, sourceBundleId: String?) async -> [ClipListItem] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty, pinboardId == nil { return (try? await store.recent()) ?? [] }
-        return (try? await store.search(trimmed, pinboardId: pinboardId)) ?? []
+        if trimmed.isEmpty, pinboardId == nil, sourceBundleId == nil {
+            return (try? await store.recent()) ?? []
+        }
+        return (try? await store.search(trimmed, pinboardId: pinboardId, sourceBundleId: sourceBundleId)) ?? []
     }
 
     private static let transformIds = Set(Transforms.all.map(\.id))

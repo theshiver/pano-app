@@ -180,3 +180,89 @@ private func text(_ s: String) -> ClipCapture {
         ) == "⌘↩"
     )
 }
+
+private func clip(
+    _ text: String,
+    kind: Clip.Kind = .text,
+    bundleId: String? = nil,
+    sourceName: String? = nil
+) -> ClipCapture {
+    ClipCapture(
+        kind: kind,
+        content: text,
+        representations: [.init(uti: "public.utf8-plain-text", data: Data(text.utf8))],
+        sourceBundleId: bundleId,
+        sourceName: sourceName
+    )
+}
+
+@MainActor
+@Test func appRailFiltersByExactBundleIdAndCombinesWithSearch() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date()
+    let pinnedId = try await store.insert(
+        clip("config pinned", bundleId: "com.apple.Safari", sourceName: "Safari"),
+        now: now
+    )
+    try await store.setPinned(true, id: pinnedId)
+    try await store.insert(
+        clip("config recent", bundleId: "com.apple.Safari", sourceName: "Safari"),
+        now: now.addingTimeInterval(10)
+    )
+    try await store.insert(
+        clip("other safari", bundleId: "com.apple.Safari", sourceName: "Safari"),
+        now: now.addingTimeInterval(20)
+    )
+    try await store.insert(
+        clip(
+            "config preview",
+            bundleId: "com.apple.SafariTechnologyPreview",
+            sourceName: "Safari Technology Preview"
+        ),
+        now: now.addingTimeInterval(30)
+    )
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    // Selecting an app in the rail with an empty query must filter by exact bundle ID, not short-circuit.
+    model.selectApp("com.apple.Safari")
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.items.map(\.content) == ["config pinned", "other safari", "config recent"])
+
+    // Combining app rail selection with FTS terms keeps exact app scope and pinned order.
+    model.query = "con"
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.items.map(\.content) == ["config pinned", "config recent"])
+
+    // Combining app rail selection with typed app: applies both predicates with AND.
+    model.query = "app:Preview"
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.items.isEmpty)
+
+    // Deselecting the rail app restores typed app: substring matching across both apps.
+    model.selectApp("com.apple.Safari")
+    model.query = "app:Safari con"
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.items.map(\.content) == ["config pinned", "config preview", "config recent"])
+}
+
+@MainActor
+@Test func typeCodeQueryPreservesPinnedOrder() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date()
+    let pinnedId = try await store.insert(clip("let pinned = 1", kind: .code), now: now)
+    try await store.setPinned(true, id: pinnedId)
+    try await store.insert(clip("let newer = 2", kind: .code), now: now.addingTimeInterval(10))
+    try await store.insert(clip("plain note", kind: .text), now: now.addingTimeInterval(20))
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+    model.query = "type:code"
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.items.map(\.content) == ["let pinned = 1", "let newer = 2"])
+}
