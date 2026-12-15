@@ -1,0 +1,3 @@
+"%@ does not apply to this clip." = "%@ bu klip için uygulanamaz.";
+"Tip: type t:json, t:jwt, or t:b64 in the search field to transform on the fly." = "İpucu: anında dönüştürmek için arama alanına t:json, t:jwt veya t:b64 yazın.";
+"Transforms" = "Dönüşümler";

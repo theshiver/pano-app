@@ -112,32 +112,136 @@ private func text(_ s: String) -> ClipCapture {
 }
 
 @MainActor
-@Test func wholeQueryTransformNameSelectsTransform() async throws {
+@Test func explicitTransformPrefixSelectsTransformAndCombinesFilters() async throws {
     let (model, store, folder) = try makeModel()
     defer { try? FileManager.default.removeItem(at: folder) }
 
     try await store.insert(
         ClipCapture(
-            kind: .text, content: "#2A6DF0",
+            kind: .text, content: #"{"a":1}"#,
+            representations: [.init(uti: "public.utf8-plain-text", data: Data(#"{"a":1}"#.utf8))],
+            sourceBundleId: "com.apple.dt.Xcode", sourceName: "Xcode"
+        )
+    )
+    try await store.insert(
+        ClipCapture(
+            kind: .text, content: #"{"b":2}"#,
+            representations: [.init(uti: "public.utf8-plain-text", data: Data(#"{"b":2}"#.utf8))],
+            sourceBundleId: "com.apple.Safari", sourceName: "Safari"
+        )
+    )
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    model.query = "app:xcode t:json"
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.items.count == 1)
+    #expect(model.items.first?.sourceName == "Xcode")
+    #expect(model.activeTransformId == "json")
+    #expect(model.unavailableTransformId == nil)
+}
+
+@MainActor
+@Test func bareTransformKeywordsFilterHistoryNormally() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    try await store.insert(text("parse json response"))
+    try await store.insert(text("plain note"))
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    model.query = "json"
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.items.count == 1)
+    #expect(model.items.first?.content == "parse json response")
+    #expect(model.activeTransformId == nil)
+    #expect(model.unavailableTransformId == nil)
+}
+
+@Test func splitTransformTokenPreservesBareWordsAndExtractsPrefixes() {
+    for keyword in ["json", "url", "b64", "jwt", "slug", "markdown", "clean", "colour"] {
+        let (search, transform) = PanelModel.splitTransformToken(keyword)
+        #expect(search == keyword)
+        #expect(transform == nil)
+    }
+
+    let tOnly = PanelModel.splitTransformToken("t:json")
+    #expect(tOnly.0 == "")
+    #expect(tOnly.1 == "json")
+
+    let fullPrefix = PanelModel.splitTransformToken("transform:b64")
+    #expect(fullPrefix.0 == "")
+    #expect(fullPrefix.1 == "b64")
+
+    let combined = PanelModel.splitTransformToken("app:xcode t:json payload")
+    #expect(combined.0 == "app:xcode payload")
+    #expect(combined.1 == "json")
+
+    let unknown = PanelModel.splitTransformToken("t:unknown")
+    #expect(unknown.0 == "t:unknown")
+    #expect(unknown.1 == nil)
+}
+
+@MainActor
+@Test func unsupportedTransformSetsInlineFeedbackState() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    try await store.insert(text("plain text clip"))
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    model.query = "t:jwt"
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.items.count == 1)
+    #expect(model.activeTransformId == nil)
+    #expect(model.unavailableTransformId == "jwt")
+    #expect(model.unavailableTransformTitle == "JWT")
+
+    model.query = ""
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.unavailableTransformId == nil)
+    #expect(model.unavailableTransformTitle == nil)
+}
+
+@MainActor
+@Test func colourClipAutoActivatesColourTransformAndTogglesToRaw() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    try await store.insert(
+        ClipCapture(
+            kind: .colour, content: "#2A6DF0",
             representations: [.init(uti: "public.utf8-plain-text", data: Data("#2A6DF0".utf8))]
         )
     )
     model.activate()
     try await Task.sleep(for: .milliseconds(50))
-    model.query = "colour"
-    try await Task.sleep(for: .milliseconds(50))
-    // Not filtered away, and the colour transform is auto-selected.
-    #expect(model.items.count == 1)
+
     #expect(model.activeTransformId == "colour")
+    #expect(model.transformOutput?.formats.count == 5)
+    #expect(model.transformOutput?.formats.first?.label == "HEX")
+
+    model.toggleTransform("colour")
+    #expect(model.activeTransformId == nil)
+    #expect(model.transformOutput == nil)
 }
 
 @Test func searchCompletionSuggestsKeysAndValues() {
     let apps = ["Xcode", "Google Chrome"]
     #expect(PanelModel.completion(for: "t", apps: apps) == "ype:")
+    #expect(PanelModel.completion(for: "tr", apps: apps) == "ansform:")
     #expect(PanelModel.completion(for: "invoice a", apps: apps) == "pp:")
     #expect(PanelModel.completion(for: "type:i", apps: apps) == "mage")
     #expect(PanelModel.completion(for: "app:x", apps: apps) == "code")
     #expect(PanelModel.completion(for: "app:g", apps: apps) == "oogle")
+    #expect(PanelModel.completion(for: "t:", apps: apps, transforms: ["json", "clean"]) == "json")
+    #expect(PanelModel.completion(for: "t:j", apps: apps, transforms: ["jwt", "clean"]) == "wt")
+    #expect(PanelModel.completion(for: "transform:b", apps: apps, transforms: ["b64", "slug"]) == "64")
+    #expect(PanelModel.completion(for: "app:xcode t:c", apps: apps, transforms: ["clean"]) == "lean")
+    #expect(PanelModel.completion(for: "t:j", apps: apps, transforms: ["clean"]) == nil)
     #expect(PanelModel.completion(for: "type:image", apps: apps) == nil)
     #expect(PanelModel.completion(for: "hello ", apps: apps) == nil)
     #expect(PanelModel.completion(for: "", apps: apps) == nil)

@@ -27,7 +27,7 @@ public final class PanelModel {
         didSet {
             if selectedId != oldValue {
                 recomputeAvailableTransforms()
-                activeTransformId = renderMarkdown && selectedIsMarkdown ? "markdown" : nil
+                applyDefaultOrQueryTransform()
                 recomputeTransformOutput()
             }
         }
@@ -42,6 +42,12 @@ public final class PanelModel {
     }
     public private(set) var availableTransforms: [any Transform] = []
     public private(set) var transformOutput: TransformOutput?
+    public private(set) var unavailableTransformId: String?
+
+    public var unavailableTransformTitle: String? {
+        guard let unavailableTransformId else { return nil }
+        return Self.transformTitle(for: unavailableTransformId)
+    }
 
     public var prefs: Preferences?
     public var update: UpdateModel?
@@ -85,6 +91,7 @@ public final class PanelModel {
         query = ""
         selectedAppId = nil
         selectedPinboardId = nil
+        unavailableTransformId = nil
         reload(selectTop: true, refreshChrome: true)
     }
 
@@ -130,8 +137,15 @@ public final class PanelModel {
                 recomputeAvailableTransforms()
                 recomputeTransformOutput()
             }
-            if let transformToken, availableTransforms.contains(where: { $0.id == transformToken }) {
-                activeTransformId = transformToken
+            if let transformToken {
+                if availableTransforms.contains(where: { $0.id == transformToken }) {
+                    unavailableTransformId = nil
+                    activeTransformId = transformToken
+                } else {
+                    unavailableTransformId = selectedItem != nil ? transformToken : nil
+                }
+            } else {
+                unavailableTransformId = nil
             }
         }
     }
@@ -142,24 +156,49 @@ public final class PanelModel {
         return (try? await store.search(trimmed, pinboardId: pinboardId)) ?? []
     }
 
-    private static let transformIds = Set(Transforms.all.map(\.id))
+    nonisolated static let allTransformIds = Transforms.all.map(\.id)
+    private nonisolated static let transformIds = Set(allTransformIds)
 
-    static func splitTransformToken(_ query: String) -> (String, String?) {
-        let trimmed = query.trimmingCharacters(in: .whitespaces).lowercased()
-        if transformIds.contains(trimmed) { return ("", trimmed) }
-        return (query, nil)
+    nonisolated static func transformTitle(for id: String) -> String? {
+        Transforms.all.first { $0.id == id }?.title
+    }
+
+    nonisolated static func splitTransformToken(_ query: String) -> (String, String?) {
+        var remaining: [String] = []
+        var extracted: String?
+        for token in query.split(whereSeparator: \.isWhitespace).map(String.init) {
+            let lower = token.lowercased()
+            let candidate: String?
+            if lower.hasPrefix("t:") {
+                candidate = String(lower.dropFirst(2))
+            } else if lower.hasPrefix("transform:") {
+                candidate = String(lower.dropFirst(10))
+            } else {
+                candidate = nil
+            }
+            if let candidate, transformIds.contains(candidate) {
+                extracted = candidate
+            } else {
+                remaining.append(token)
+            }
+        }
+        guard let extracted else { return (query, nil) }
+        return (remaining.joined(separator: " "), extracted)
     }
 
     // MARK: Search completion
 
     public var completion: String? {
-        Self.completion(for: query, apps: apps.compactMap(\.name))
+        let transformIds = selectedItem == nil ? Self.allTransformIds : availableTransforms.map(\.id)
+        return Self.completion(for: query, apps: apps.compactMap(\.name), transforms: transformIds)
     }
 
-    nonisolated static let filterKeys = ["type:", "app:", "pinned:"]
+    nonisolated static let filterKeys = ["type:", "app:", "pinned:", "transform:", "t:"]
     nonisolated static let kindValues = ["text", "code", "url", "image", "file", "colour", "richtext"]
 
-    nonisolated static func completion(for query: String, apps: [String]) -> String? {
+    nonisolated static func completion(
+        for query: String, apps: [String], transforms: [String] = allTransformIds
+    ) -> String? {
         guard let last = query.split(separator: " ", omittingEmptySubsequences: false).last, !last.isEmpty else {
             return nil
         }
@@ -173,6 +212,7 @@ public final class PanelModel {
         switch token[...colon] {
         case "type:": return suffix(kindValues, after: value)
         case "app:": return suffix(apps.map { $0.split(separator: " ").first.map(String.init) ?? $0 }, after: value)
+        case "t:", "transform:": return suffix(transforms, after: value)
         default: return nil
         }
     }
@@ -299,7 +339,32 @@ public final class PanelModel {
         availableTransforms.first { $0.id == activeTransformId }
     }
 
+    private func defaultTransformId() -> String? {
+        if renderMarkdown && selectedIsMarkdown { return "markdown" }
+        if selectedItem?.kind == .colour, availableTransforms.contains(where: { $0.id == "colour" }) {
+            return "colour"
+        }
+        return nil
+    }
+
+    private func applyDefaultOrQueryTransform() {
+        let (_, transformToken) = Self.splitTransformToken(query)
+        if let transformToken {
+            if availableTransforms.contains(where: { $0.id == transformToken }) {
+                unavailableTransformId = nil
+                activeTransformId = transformToken
+            } else {
+                activeTransformId = defaultTransformId()
+                unavailableTransformId = selectedItem != nil ? transformToken : nil
+            }
+        } else {
+            unavailableTransformId = nil
+            activeTransformId = defaultTransformId()
+        }
+    }
+
     public func toggleTransform(_ id: String) {
+        unavailableTransformId = nil
         activeTransformId = (activeTransformId == id) ? nil : id
     }
 

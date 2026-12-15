@@ -8,7 +8,9 @@ struct SearchHints: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var index = 0
 
-    static let hints = ["type:code", "app:xcode", ">7d", "pinned:", "type:image", "<2h"]
+    static let hints = [
+        "type:code", "t:json", "app:xcode", "t:jwt", ">7d", "pinned:", "t:b64", "type:image", "<2h",
+    ]
 
     var body: some View {
         HStack(spacing: 0) {

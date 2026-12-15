@@ -8,12 +8,17 @@ struct PreviewPane: View {
     @State private var highlighted: (id: Int64, theme: String, result: CodeText.Result)?
     @State private var rich: (id: Int64, text: AttributedString)?
     @State private var markdownRendered: (key: String, text: AttributedString)?
+    @State private var chipScrollMetrics = ChipScrollMetrics()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let item = model.selectedItem {
                 header(item)
                 Divider()
+                if let title = model.unavailableTransformTitle {
+                    unavailableTransformBanner(title)
+                    Divider()
+                }
                 body(for: item)
                 Spacer(minLength: 0)
                 contextualTip(for: item)
@@ -30,7 +35,8 @@ struct PreviewPane: View {
     }
 
     private func header(_ item: ClipListItem) -> some View {
-        HStack(spacing: 6) {
+        let hasChips = item.kind == .code || model.hasImage(item) || !model.availableTransforms.isEmpty
+        return HStack(spacing: 8) {
             Text(
                 [item.sourceName ?? item.sourceBundleId ?? "Unknown", ClipRow.age(item.lastSeenAt), kindLabel(item)]
                     .joined(separator: " · ")
@@ -39,28 +45,57 @@ struct PreviewPane: View {
             .foregroundStyle(Theme.secondary(scheme))
             .lineLimit(1)
             .truncationMode(.tail)
-            Spacer(minLength: 6)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
-                    if item.kind == .code {
-                        chip("Highlight", active: model.highlightCode, label: "Syntax highlighting") {
-                            model.toggleHighlight()
+            .layoutPriority(1)
+            if hasChips {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        if item.kind == .code {
+                            chip("Highlight", active: model.highlightCode, label: "Syntax highlighting") {
+                                model.toggleHighlight()
+                            }
+                        }
+                        if model.hasImage(item) {
+                            chip("OCR", active: model.ocrEnabled, label: "Read text in images") { model.toggleOCR() }
+                        }
+                        ForEach(model.availableTransforms, id: \.id) { transform in
+                            chip(
+                                transform.title, active: model.activeTransformId == transform.id,
+                                label: "\(transform.title) transform"
+                            ) {
+                                model.toggleTransform(transform.id)
+                            }
                         }
                     }
-                    if model.hasImage(item) {
-                        chip("OCR", active: model.ocrEnabled, label: "Read text in images") { model.toggleOCR() }
-                    }
-                    ForEach(model.availableTransforms, id: \.id) { transform in
-                        chip(
-                            transform.title, active: model.activeTransformId == transform.id,
-                            label: "\(transform.title) transform"
-                        ) {
-                            model.toggleTransform(transform.id)
+                    .frame(minWidth: chipScrollMetrics.containerWidth, alignment: .trailing)
+                }
+                .frame(minWidth: 120, maxWidth: .infinity, alignment: .trailing)
+                .onScrollGeometryChange(for: ChipScrollMetrics.self) { geometry in
+                    ChipScrollMetrics(
+                        containerWidth: geometry.containerSize.width,
+                        overflowsTrailing: geometry.contentOffset.x + geometry.containerSize.width
+                            < geometry.contentSize.width - 1
+                    )
+                } action: { _, metrics in
+                    chipScrollMetrics = metrics
+                }
+                .mask {
+                    HStack(spacing: 0) {
+                        Color.black
+                        if chipScrollMetrics.overflowsTrailing {
+                            LinearGradient(
+                                colors: [.black, .clear],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                            .frame(width: 18)
                         }
                     }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(String(localized: "Transforms", bundle: .module))
+            } else {
+                Spacer(minLength: 0)
             }
-            .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 12)
         .frame(height: Theme.searchHeight)
@@ -234,11 +269,35 @@ struct PreviewPane: View {
                 model.availableTransforms.contains(where: { ["json", "jwt", "b64"].contains($0.id) }),
                 !prefs.transformTipDismissed
             {
-                tipBanner("Tip: type json, jwt, or b64 in the search field to transform on the fly.") {
+                tipBanner(
+                    String(
+                        localized: "Tip: type t:json, t:jwt, or t:b64 in the search field to transform on the fly.",
+                        bundle: .module)
+                ) {
                     prefs.transformTipDismissed = true
                 }
             }
         }
+    }
+
+    private func unavailableTransformBanner(_ title: String) -> some View {
+        let message = String(localized: "\(title) does not apply to this clip.", bundle: .module)
+        return HStack(spacing: 8) {
+            Image(systemName: "info.circle")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.brandAccent)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(Theme.rowMeta)
+                .foregroundStyle(Theme.secondary(scheme))
+                .lineLimit(2)
+            Spacer(minLength: 4)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.quaternary.opacity(0.45))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(message)
     }
 
     private func tipBanner(_ message: String, onDismiss: @escaping () -> Void) -> some View {
@@ -340,6 +399,11 @@ struct PreviewPane: View {
         }
         return "⏎ \(verb) · ⇧⏎ raw · ⌘P pin · ⌘⌫ delete"
     }
+}
+
+private struct ChipScrollMetrics: Equatable, Sendable {
+    var containerWidth: CGFloat = 0
+    var overflowsTrailing = false
 }
 
 private struct ImagePreview: View {
