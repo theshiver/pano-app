@@ -4,21 +4,31 @@ import SwiftUI
 public struct OnboardingView: View {
     private let hotKeyDisplay: String
     private let supportsAutoPaste: Bool
-    private let onStart: (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+    private let onStart: (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
 
     @State private var loadSampleClips = true
     @State private var enableAutoPaste = true
+    @State private var checkForUpdates: Bool
     @Environment(\.colorScheme) private var scheme
 
     public static let width: CGFloat = 460
 
+    public static func footerText(supportsAutoPaste: Bool) -> String {
+        if supportsAutoPaste {
+            return "Free and open source (MIT). Clipboard data stays local. Optional update checks use GitHub."
+        }
+        return "Free and open source (MIT). Zero telemetry, zero network access."
+    }
+
     public init(
         hotKeyDisplay: String = "⌘⇧V",
         supportsAutoPaste: Bool = false,
-        onStart: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+        automaticallyChecksForUpdates: Bool = true,
+        onStart: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
     ) {
         self.hotKeyDisplay = hotKeyDisplay
         self.supportsAutoPaste = supportsAutoPaste
+        self._checkForUpdates = State(initialValue: automaticallyChecksForUpdates)
         self.onStart = onStart
     }
 
@@ -99,12 +109,14 @@ public struct OnboardingView: View {
                 if supportsAutoPaste {
                     Toggle("Enable automatic paste on Return (uses Accessibility)", isOn: $enableAutoPaste)
                         .font(.system(size: 12.5))
+                    Toggle("Check for updates automatically via GitHub Releases", isOn: $checkForUpdates)
+                        .font(.system(size: 12.5))
                 }
             }
             .padding(.top, 14)
 
             Button {
-                onStart(loadSampleClips, supportsAutoPaste && enableAutoPaste)
+                onStart(loadSampleClips, supportsAutoPaste && enableAutoPaste, supportsAutoPaste && checkForUpdates)
             } label: {
                 HStack(spacing: 6) {
                     Text("Start Using Pano")
@@ -121,9 +133,11 @@ public struct OnboardingView: View {
             .pointer()
             .padding(.top, 16)
 
-            Text("Free and open source (MIT). Zero telemetry, zero network access.")
+            Text(Self.footerText(supportsAutoPaste: supportsAutoPaste))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.top, 10)
         }
