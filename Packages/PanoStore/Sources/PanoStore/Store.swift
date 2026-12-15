@@ -72,7 +72,6 @@ public actor Store {
             contentHash: hash,
             sourceBundleId: capture.sourceBundleId,
             sourceName: capture.sourceName,
-            language: capture.language,
             ocrText: nil,
             isPinned: false,
             isMasked: capture.isMasked,

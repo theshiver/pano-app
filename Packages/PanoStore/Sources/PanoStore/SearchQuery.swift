@@ -22,8 +22,6 @@ public struct SearchQuery: Equatable, Sendable {
         app != nil || kind != nil || pinnedOnly || olderThan != nil || newerThan != nil || pinboardId != nil
     }
 
-    public init() {}
-
     public init(parsing raw: String) {
         var termWords: [String] = []
         for token in raw.split(whereSeparator: \.isWhitespace).map(String.init) {

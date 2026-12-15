@@ -4,7 +4,6 @@ public enum Theme {
     public static let accent = Color(red: 0x2A / 255, green: 0x6D / 255, blue: 0xF0 / 255)
     public static let brandAccent = Color(red: 0xD4 / 255, green: 0x82 / 255, blue: 0x0A / 255)
     public static let warmSand = Color(red: 0xF2 / 255, green: 0xE2 / 255, blue: 0xD4 / 255)
-    public static let slateInk = Color(red: 0x2E / 255, green: 0x31 / 255, blue: 0x3A / 255)
 
     // Geometry (points)
     public static let windowWidth: CGFloat = 820
