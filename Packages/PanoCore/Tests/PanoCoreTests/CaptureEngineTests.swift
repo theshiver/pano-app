@@ -64,6 +64,47 @@ struct CaptureEngineTests {
         #expect(try await store.count() == 0)
     }
 
+    @Test func partialExclusionRuleSkipsOnlyMatchingKind() async throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("pano-excl-kind-\(UUID().uuidString)", isDirectory: true)
+        let store = try Store(folder: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let frontmost = await MainActor.run { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
+        guard let frontmost else { return }  // headless CI may have no frontmost app; skip
+
+        let rule = ExcludedApp(bundleId: frontmost, displayName: "Frontmost", excludedKinds: [.url])
+        let engine = CaptureEngine(store: store, exclusions: [rule])
+
+        let pb = NSPasteboard.general
+        let saved = pb.string(forType: .string)
+        defer {
+            if let saved {
+                pb.clearContents()
+                pb.setString(saved, forType: .string)
+            }
+        }
+
+        // URL is excluded by the partial rule.
+        pb.clearContents()
+        pb.setString("https://pano-app.com", forType: .string)
+        #expect(await engine.tick() == nil)
+        #expect(try await store.count() == 0)
+
+        // Plain text is allowed by the same rule.
+        pb.clearContents()
+        pb.setString("allowed plain text", forType: .string)
+        #expect(await engine.tick() != nil)
+        #expect(try await store.count() == 1)
+
+        // Updating the rule to exclude all kinds blocks subsequent text copies.
+        await engine.setExclusions([ExcludedApp(bundleId: frontmost, displayName: "Frontmost")])
+        pb.clearContents()
+        pb.setString("blocked after whole-app rule", forType: .string)
+        #expect(await engine.tick() == nil)
+        #expect(try await store.count() == 1)
+    }
+
     @Test func pausedEngineRecordsNothing() async throws {
         let folder = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent("pano-pause-\(UUID().uuidString)", isDirectory: true)

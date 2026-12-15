@@ -38,10 +38,29 @@ struct Colour: Equatable {
     var a: Double
 
     init?(parsing text: String) {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if t.hasPrefix("#"), let c = Self.parseHex(t) { self = c; return }
-        if t.hasPrefix("rgb"), let c = Self.parseRGB(t) { self = c; return }
-        if t.hasPrefix("hsl"), let c = Self.parseHSL(t) { self = c; return }
+        let t = text.trimmedWhitespaceAndNewlines()
+        guard let first = t.first else { return nil }
+        if first == "#" {
+            if let c = Self.parseHex(t) {
+                self = c
+                return
+            }
+            return nil
+        }
+        if first == "r" || first == "R", t.prefix(3).lowercased() == "rgb" {
+            if let c = Self.parseRGB(t) {
+                self = c
+                return
+            }
+            return nil
+        }
+        if first == "h" || first == "H", t.prefix(3).lowercased() == "hsl" {
+            if let c = Self.parseHSL(t) {
+                self = c
+                return
+            }
+            return nil
+        }
         return nil
     }
 
@@ -54,8 +73,9 @@ struct Colour: Equatable {
 
     // MARK: Parsing
 
-    private static func parseHex(_ t: String) -> Colour? {
-        let hex = String(t.dropFirst())
+    private static func parseHex(_ t: Substring) -> Colour? {
+        let hex = t.dropFirst()
+        guard hex.index(hex.startIndex, offsetBy: 9, limitedBy: hex.endIndex) == nil else { return nil }
         guard hex.allSatisfy(\.isHexDigit) else { return nil }
         func byte(_ s: Substring) -> Int { Int(s, radix: 16) ?? 0 }
         let chars = Array(hex)
@@ -80,21 +100,21 @@ struct Colour: Equatable {
         }
     }
 
-    private static func numbers(in t: String) -> [Double] {
+    private static func numbers(in t: Substring) -> [Double] {
         let inside = t.drop { $0 != "(" }.dropFirst().prefix { $0 != ")" }
         return inside.split(separator: ",").compactMap {
             Double($0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "%", with: ""))
         }
     }
 
-    private static func parseRGB(_ t: String) -> Colour? {
+    private static func parseRGB(_ t: Substring) -> Colour? {
         let n = numbers(in: t)
         guard n.count >= 3 else { return nil }
         return Colour(
             r: clampByte(n[0]), g: clampByte(n[1]), b: clampByte(n[2]), a: n.count >= 4 ? min(max(n[3], 0), 1) : 1)
     }
 
-    private static func parseHSL(_ t: String) -> Colour? {
+    private static func parseHSL(_ t: Substring) -> Colour? {
         let n = numbers(in: t)
         guard n.count >= 3 else { return nil }
         let (r, g, b) = hslToRGB(h: n[0], s: n[1] / 100, l: n[2] / 100)
