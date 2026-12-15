@@ -9,6 +9,7 @@ struct ClipRow: View {
     var quickRank: Int? = nil
     var showLanguage = true
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var hovered = false
     @State private var thumbnail: NSImage?
 
@@ -25,7 +26,7 @@ struct ClipRow: View {
                     .truncationMode(.tail)
                 Text(metadata)
                     .font(Theme.rowMeta)
-                    .foregroundStyle(Theme.secondary(scheme))
+                    .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -33,7 +34,7 @@ struct ClipRow: View {
                 Image(systemName: "pin.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(Theme.brandAccent)
-                    .accessibilityLabel("pinned")
+                    .accessibilityHidden(true)
             }
             if let quickRank {
                 Text("⌘\(quickRank)")
@@ -41,7 +42,11 @@ struct ClipRow: View {
                     .foregroundStyle(Theme.accent)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Theme.accent.opacity(0.12)))
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Theme.selectionFill(scheme, contrast: contrast)))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(Theme.selectionBorder(contrast), lineWidth: 0.75)
+                    )
                     .accessibilityHidden(true)
             }
         }
@@ -50,6 +55,10 @@ struct ClipRow: View {
         .background(
             RoundedRectangle(cornerRadius: Theme.rowCorner)
                 .fill(rowFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.rowCorner)
+                .strokeBorder(isSelected ? Theme.selectionBorder(contrast) : .clear, lineWidth: 1.25)
         )
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
@@ -63,29 +72,21 @@ struct ClipRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityText)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
     private var rowFill: Color {
         if isSelected {
-            return Theme.accent.opacity(scheme == .dark ? 0.28 : 0.14)
+            return Theme.selectionFill(scheme, contrast: contrast)
         }
         if hovered {
-            return Color.primary.opacity(scheme == .dark ? 0.06 : 0.04)
+            return Theme.subtleFill(scheme, contrast: contrast)
         }
         return .clear
     }
 
     private var firstLine: String {
-        guard let content = item.content, !content.isEmpty else { return placeholder }
-        return String(content.prefix { $0 != "\n" }.prefix(200))
-    }
-
-    private var placeholder: String {
-        switch item.kind {
-        case .image: return "Image"
-        case .file: return "File"
-        default: return ""
-        }
+        Self.previewLine(for: item)
     }
 
     private var metadata: String {
@@ -101,7 +102,41 @@ struct ClipRow: View {
     }
 
     private var accessibilityText: String {
-        "\(item.kind.rawValue), \(item.isMasked ? "hidden" : (item.content ?? placeholder)), \(metadata)"
+        Self.accessibilityText(for: item, metadata: metadata)
+    }
+
+    nonisolated static func previewLine(for item: ClipListItem) -> String {
+        guard let content = item.content, !content.isEmpty else { return placeholder(for: item.kind) }
+        return String(content.prefix { !$0.isNewline }.prefix(200))
+    }
+
+    nonisolated static func placeholder(for kind: Clip.Kind) -> String {
+        switch kind {
+        case .image: return "Image"
+        case .file: return "File"
+        default: return ""
+        }
+    }
+
+    nonisolated static func accessibleKind(_ kind: Clip.Kind) -> String {
+        switch kind {
+        case .text: return "text"
+        case .richtext: return "rich text"
+        case .code: return "code"
+        case .url: return "URL"
+        case .colour: return "colour"
+        case .image: return "image"
+        case .file: return "file"
+        }
+    }
+
+    nonisolated static func accessibilityText(for item: ClipListItem, metadata: String) -> String {
+        var parts: [String] = [accessibleKind(item.kind)]
+        let summary = item.isMasked ? "hidden" : previewLine(for: item)
+        if !summary.isEmpty { parts.append(summary) }
+        if item.isPinned { parts.append("pinned") }
+        if !metadata.isEmpty { parts.append(metadata) }
+        return parts.joined(separator: ", ")
     }
 
     @ViewBuilder private var kindBadge: some View {
@@ -111,11 +146,23 @@ struct ClipRow: View {
                 .scaledToFill()
                 .frame(width: Theme.dotSize, height: Theme.dotSize)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator, lineWidth: 0.5))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(
+                            Theme.border(scheme, contrast: contrast),
+                            lineWidth: contrast == .increased ? 1 : 0.5
+                        )
+                )
         } else if item.kind == .colour, let swatch = PreviewCache.shared.swatchColor(for: item) {
             RoundedRectangle(cornerRadius: 5)
                 .fill(swatch)
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator, lineWidth: 0.5))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(
+                            Theme.border(scheme, contrast: contrast),
+                            lineWidth: contrast == .increased ? 1 : 0.5
+                        )
+                )
         } else {
             let (symbol, tint) = kindStyle
             Image(systemName: symbol)
@@ -134,7 +181,7 @@ struct ClipRow: View {
         case .colour: return ("paintpalette", .pink)
         case .code: return ("chevron.left.forwardslash.chevron.right", .green)
         case .richtext: return ("textformat", .teal)
-        case .text: return ("text.alignleft", Theme.secondary(scheme))
+        case .text: return ("text.alignleft", Theme.secondary(scheme, contrast: contrast))
         }
     }
 

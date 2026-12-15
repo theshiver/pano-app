@@ -10,6 +10,7 @@ struct StatusBar: View {
     let dismissUpdate: () -> Void
     let openSettings: () -> Void
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         HStack(spacing: 8) {
@@ -32,7 +33,11 @@ struct StatusBar: View {
                     .padding(.vertical, 2)
                     .background(
                         Capsule()
-                            .fill(Theme.accent.opacity(scheme == .dark ? 0.18 : 0.12))
+                            .fill(Theme.selectionFill(scheme, contrast: contrast))
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(Theme.selectionBorder(contrast), lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)
@@ -58,7 +63,7 @@ struct StatusBar: View {
             .accessibilityLabel("Settings")
         }
         .font(Theme.chipFont)
-        .foregroundStyle(Theme.secondary(scheme))
+        .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
         .padding(.horizontal, 12)
         .frame(height: Theme.statusHeight)
         .frame(maxWidth: .infinity)
