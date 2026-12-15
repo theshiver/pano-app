@@ -35,7 +35,7 @@ public actor CaptureEngine {
     /// resumed. Resuming does not back-fill what was copied while paused.
     public func setPaused(_ value: Bool) {
         paused = value
-        if value { lastChangeCount = NSPasteboard.general.changeCount }
+        lastChangeCount = NSPasteboard.general.changeCount
     }
 
     public var isPaused: Bool { paused }

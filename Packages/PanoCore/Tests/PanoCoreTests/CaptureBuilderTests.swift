@@ -21,6 +21,13 @@ private func text(_ s: String) -> Data { Data(s.utf8) }
     #expect(out == nil)
 }
 
+@Test func selfOriginCopyIsNotRecorded() {
+    let out = CaptureBuilder.build(
+        input([(PasteboardUTIs.selfOrigin, Data()), ("public.utf8-plain-text", text("from pano"))])
+    )
+    #expect(out == nil)
+}
+
 @Test func dropsNonWhitelistedTypes() {
     let out = CaptureBuilder.build(
         input([

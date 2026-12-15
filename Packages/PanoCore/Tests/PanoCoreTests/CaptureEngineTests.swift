@@ -87,4 +87,105 @@ struct CaptureEngineTests {
         #expect(await engine.tick() == nil)
         #expect(try await store.count() == 0)
     }
+
+    @Test func pasteServiceTextWriteIsNotRecaptured() async throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("pano-self-text-\(UUID().uuidString)", isDirectory: true)
+        let store = try Store(folder: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let pb = NSPasteboard.general
+        let saved = Self.snapshot(pb)
+        defer { Self.restore(saved, to: pb) }
+
+        let engine = CaptureEngine(store: store)
+        await MainActor.run {
+            PasteService.write([("public.utf8-plain-text", Data("pasted by pano".utf8))])
+        }
+
+        let types = Set(pb.pasteboardItems?.flatMap { $0.types.map(\.rawValue) } ?? [])
+        #expect(types.contains(PasteboardUTIs.selfOrigin))
+        #expect(pb.string(forType: .string) == "pasted by pano")
+
+        #expect(await engine.tick() == nil)
+        #expect(try await store.count() == 0)
+    }
+
+    @Test func pasteServiceFileURLWriteIsNotRecaptured() async throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("pano-self-file-\(UUID().uuidString)", isDirectory: true)
+        let store = try Store(folder: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let pb = NSPasteboard.general
+        let saved = Self.snapshot(pb)
+        defer { Self.restore(saved, to: pb) }
+
+        let firstURL = "file:///tmp/pano-first.txt"
+        let secondURL = "file:///tmp/pano-second.txt"
+        let engine = CaptureEngine(store: store)
+        await MainActor.run {
+            PasteService.write([
+                ("public.file-url", Data(firstURL.utf8)),
+                ("public.file-url", Data(secondURL.utf8)),
+            ])
+        }
+
+        let items = pb.pasteboardItems ?? []
+        #expect(items.count == 2)
+        let types = Set(items.flatMap { $0.types.map(\.rawValue) })
+        #expect(types.contains(PasteboardUTIs.selfOrigin))
+        #expect(types.contains("public.file-url"))
+
+        #expect(await engine.tick() == nil)
+        #expect(try await store.count() == 0)
+    }
+
+    @Test func resumeAfterPauseDoesNotBackfill() async throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("pano-resume-\(UUID().uuidString)", isDirectory: true)
+        let store = try Store(folder: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let pb = NSPasteboard.general
+        let saved = Self.snapshot(pb)
+        defer { Self.restore(saved, to: pb) }
+
+        let engine = CaptureEngine(store: store)
+        await engine.setPaused(true)
+
+        pb.clearContents()
+        pb.setString("copied while paused", forType: .string)
+        #expect(await engine.tick() == nil)
+
+        await engine.setPaused(false)
+        #expect(await engine.tick() == nil)
+        #expect(try await store.count() == 0)
+
+        pb.clearContents()
+        pb.setString("copied after resume", forType: .string)
+        #expect(await engine.tick() != nil)
+        let rows = try await store.recent()
+        #expect(rows.count == 1)
+        #expect(rows.first?.content == "copied after resume")
+    }
+
+    private static func snapshot(_ pb: NSPasteboard) -> [[(NSPasteboard.PasteboardType, Data)]]? {
+        pb.pasteboardItems?.compactMap { item -> [(NSPasteboard.PasteboardType, Data)]? in
+            item.types.compactMap { t in item.data(forType: t).map { (t, $0) } }
+        }
+    }
+
+    private static func restore(_ saved: [[(NSPasteboard.PasteboardType, Data)]]?, to pb: NSPasteboard) {
+        pb.clearContents()
+        if let saved {
+            pb.writeObjects(
+                saved.map { entries in
+                    let it = NSPasteboardItem()
+                    for (t, d) in entries { it.setData(d, forType: t) }
+                    return it
+                }
+            )
+        }
+    }
 }

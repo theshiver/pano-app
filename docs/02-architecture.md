@@ -71,9 +71,9 @@ own `NSPasteboardItem` via `writeObjects`, the rest on the first item with
 `setData`. The panel hides first so the user is back in their app, and they
 press ⌘V. Pano does not post the keystroke itself (`adr/0008`).
 
-There is no snapshot and no restore. The chosen item is now the clipboard; the
-capture loop notices the change and moves the item to the top of history by
-hash match instead of inserting a duplicate.
+There is no snapshot and no restore. The chosen item is now the clipboard.
+`PasteService.write(_:)` tags the write with `com.cancetin.pano.self-origin`, so
+`CaptureEngine` ignores Pano's own paste-backs instead of re-capturing them.
 
 ## Search
 

@@ -12,7 +12,8 @@ public enum PasteService {
     /// Writes every representation as explicit `NSPasteboardItem`s: the non-file types on one item,
     /// each file URL as its own item so multiple files paste correctly (docs/03-data-model.md).
     /// Explicit items avoid mixing `setData` on the general pasteboard with `writeObjects`, which
-    /// dropped the file URL and broke file paste-back.
+    /// dropped the file URL and broke file paste-back. Tags the first item with
+    /// `PasteboardUTIs.selfOrigin` atomically so `CaptureEngine` skips re-capturing Pano's own writes.
     public static func write(_ payload: [(uti: String, data: Data)]) {
         let pb = NSPasteboard.general
         pb.clearContents()
@@ -31,6 +32,7 @@ public enum PasteService {
             item.setData(entry.data, forType: NSPasteboard.PasteboardType("public.file-url"))
             items.append(item)
         }
+        items.first?.setData(Data(), forType: NSPasteboard.PasteboardType(PasteboardUTIs.selfOrigin))
         if !items.isEmpty { pb.writeObjects(items) }
     }
 }
