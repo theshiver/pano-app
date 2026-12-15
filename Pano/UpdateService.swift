@@ -3,6 +3,7 @@
     import Foundation
     import PanoCore
     import PanoUI
+    import Security
 
     @MainActor
     final class UpdateService {
@@ -12,8 +13,8 @@
         private static let releasesPageURL =
             URL(string: "https://github.com/theshiver/pano-app/releases/latest")
             ?? URL(fileURLWithPath: "/")
-        private static let expectedBundleId = "com.cancetin.pano"
-        private static let expectedTeamId = "S2RH54MMT3"
+        private nonisolated static let expectedBundleId = "com.cancetin.pano"
+        private nonisolated static let expectedTeamId = "S2RH54MMT3"
         private static let checkInterval: TimeInterval = 86_400
 
         private let prefs: Preferences
@@ -287,6 +288,8 @@
                     mounted = false
                     try? FileManager.default.removeItem(at: tempDir)
 
+                    try await Self.verifySignedApp(at: staged, expectedVersion: release.version)
+
                     try Self.launchRelaunchScript(stagedURL: staged, targetURL: targetURL)
                     stagedURL = nil
                     NSApp.terminate(nil)
@@ -354,49 +357,19 @@
             }
         }
 
-        private static func verifySignedApp(at appURL: URL, expectedVersion: String) async throws {
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: appURL.path, isDirectory: &isDirectory), isDirectory.boolValue
-            else {
+        private nonisolated static func verifySignedApp(at appURL: URL, expectedVersion: String) async throws {
+            do {
+                try await Task.detached(priority: .userInitiated) {
+                    try UpdateSignatureVerifier.verifySignedApp(
+                        at: appURL,
+                        expectedBundleId: Self.expectedBundleId,
+                        expectedTeamId: Self.expectedTeamId,
+                        expectedVersion: expectedVersion
+                    )
+                }.value
+            } catch UpdateSignatureVerifier.VerificationError.invalidArchive {
                 throw UpdateError.invalidArchive
-            }
-
-            let verify = try await runProcess(
-                executable: "/usr/bin/codesign",
-                arguments: ["--verify", "--deep", "--strict", appURL.path]
-            )
-            guard verify.status == 0 else {
-                throw UpdateError.verificationFailed
-            }
-
-            // `codesign -dv` writes signing identity details to stderr.
-            let details = try await runProcess(
-                executable: "/usr/bin/codesign",
-                arguments: ["-dv", "--verbose=4", appURL.path]
-            )
-            guard details.status == 0 else {
-                throw UpdateError.verificationFailed
-            }
-
-            let lines = details.stderr.components(separatedBy: .newlines)
-            guard lines.contains("Identifier=\(expectedBundleId)"),
-                lines.contains("TeamIdentifier=\(expectedTeamId)"),
-                lines.contains(where: { $0.hasPrefix("Authority=Developer ID Application:") })
-            else {
-                throw UpdateError.verificationFailed
-            }
-
-            let plistURL = appURL.appendingPathComponent("Contents/Info.plist")
-            let plistData = try Data(contentsOf: plistURL)
-            let rawPlist = try PropertyListSerialization.propertyList(from: plistData, format: nil)
-            guard let plist = rawPlist as? [String: Any],
-                let bundleId = plist["CFBundleIdentifier"] as? String,
-                bundleId == expectedBundleId,
-                let shortVersion = plist["CFBundleShortVersionString"] as? String,
-                let mountedVersion = AppVersion(shortVersion),
-                let targetVersion = AppVersion(expectedVersion),
-                mountedVersion >= targetVersion
-            else {
+            } catch UpdateSignatureVerifier.VerificationError.verificationFailed {
                 throw UpdateError.verificationFailed
             }
         }
