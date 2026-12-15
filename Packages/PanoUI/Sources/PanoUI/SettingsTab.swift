@@ -6,11 +6,15 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     public var id: String { rawValue }
 
     public var label: String {
+        localizedLabel()
+    }
+
+    func localizedLabel(bundle: Bundle = .module) -> String {
         switch self {
-        case .general: return "General"
-        case .history: return "History"
-        case .privacy: return "Privacy"
-        case .about: return "About"
+        case .general: return String(localized: "General", bundle: bundle)
+        case .history: return String(localized: "History", bundle: bundle)
+        case .privacy: return String(localized: "Privacy", bundle: bundle)
+        case .about: return String(localized: "About", bundle: bundle)
         }
     }
 

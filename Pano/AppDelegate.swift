@@ -3,7 +3,6 @@ import Carbon.HIToolbox
 import PanoCore
 import PanoStore
 import PanoUI
-import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -51,13 +50,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let engine = CaptureEngine(store: store)
         self.engine = engine
         Task { [weak self] in
-            await engine.setExcludedBundleIds((try? await store.excludedBundleIds()) ?? [])
+            await engine.setExclusions((try? await store.excludedApps()) ?? [])
             await engine.setOCREnabled(prefs.ocrEnabled)
             await engine.setMaskSecrets(prefs.maskSecrets)
             await engine.setOnChange { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, self.panel?.isVisible == true else { return }
-                    self.model?.reload(refreshChrome: true)
+                    self.model?.reload(scope: .all)
                 }
             }
             await engine.start()
@@ -74,9 +73,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             paste: { [weak self, weak panel] id, plainText in
                 Task { @MainActor in
                     panel?.hide(animated: false)
-                    var payload = (try? await store.payload(of: id)) ?? []
-                    if plainText, let plain = payload.first(where: { $0.uti == "public.utf8-plain-text" }) {
+                    let payload: [(uti: String, data: Data)]
+                    if plainText, let plain = try? await store.firstPayload(of: id, uti: "public.utf8-plain-text") {
                         payload = [plain]
+                    } else {
+                        payload = (try? await store.payload(of: id)) ?? []
                     }
                     await self?.deliverPaste(payload: payload, prefs: prefs, hint: hint)
                 }
@@ -127,19 +128,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in RichPreview.prewarm() }
 
         let onboarding = OnboardingController(prefs: prefs, supportsAutoPaste: supportsAutoPaste) {
-            [weak self] loadSamples, enableAutoPaste in
+            [weak self] loadSamples, enableAutoPaste, checkForUpdates in
             #if DIRECT_DISTRIBUTION
                 prefs.autoPaste = enableAutoPaste
+                self?.updateService?.setAutomaticChecks(checkForUpdates)
             #endif
             if loadSamples {
                 Task {
                     await StarterSeed.seedIfEmpty(store)
-                    await MainActor.run { self?.model?.reload(selectTop: true, refreshChrome: true) }
+                    await MainActor.run { self?.model?.reload(selectTop: true, scope: .all) }
                 }
             }
         }
         self.onboarding = onboarding
-        onboarding.showIfNeeded()
+        #if DIRECT_DISTRIBUTION
+            let showedOnboarding = onboarding.showIfNeeded()
+        #else
+            onboarding.showIfNeeded()
+        #endif
 
         #if DIRECT_DISTRIBUTION
             let isTrusted = { AutoPasteService.isTrusted }
@@ -173,9 +179,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onMaskSecretsChanged: { [weak self] enabled in
                 Task { await self?.engine?.setMaskSecrets(enabled) }
             },
-            onHighlightChanged: { [weak self] _ in self?.model?.reload(refreshChrome: false) },
-            onThemeChanged: { [weak self] _ in self?.model?.reload(refreshChrome: false) },
-            onRetentionChanged: { [weak self] in self?.model?.reload(refreshChrome: true) },
+            onHighlightChanged: { [weak self] _ in self?.model?.reload(scope: .items) },
+            onThemeChanged: { [weak self] _ in self?.model?.reload(scope: .items) },
+            onRetentionChanged: { [weak self] in self?.model?.reload(scope: .all) },
             onClearLastHour: { [weak self] in self?.clearRecent(seconds: 3600) },
             onClearAllHistory: { [weak self] in self?.clearHistory() },
             isCapturePaused: { [weak self] in self?.isPaused ?? false },
@@ -183,7 +189,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         #if DIRECT_DISTRIBUTION
-            updateService.startIfEnabled()
+            if !showedOnboarding {
+                updateService.startIfEnabled()
+            }
         #endif
     }
 
@@ -205,14 +213,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3600))
                 guard !Task.isCancelled else { return }
-                _ = try? await store.sweepExpired()
+                let removed = (try? await store.sweepExpired()) ?? 0
+                // SQLite can reuse the id of a removed clip, so cached previews must go with it.
+                if removed > 0 { await MainActor.run { PreviewCache.shared.clearAll() } }
             }
         }
     }
 
     private func reloadExclusions() {
         guard let store, let engine else { return }
-        Task { await engine.setExcludedBundleIds((try? await store.excludedBundleIds()) ?? []) }
+        Task { await engine.setExclusions((try? await store.excludedApps()) ?? []) }
     }
 
     private func installHotKey() {
@@ -234,7 +244,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = NSImage(named: "MenuBarIcon")
         item.button?.image?.accessibilityDescription = "Pano"
-        item.menu = buildMenu()
         statusItem = item
         refreshStatusItem()
     }
@@ -399,7 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             _ = try? await store?.clearHistory(since: cutoff)
             PreviewCache.shared.clearAll()
-            model?.reload(refreshChrome: true)
+            model?.reload(scope: .all)
         }
     }
 
@@ -417,7 +426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             _ = try? await store?.clearHistory()
             PreviewCache.shared.clearAll()
-            model?.reload(refreshChrome: true)
+            model?.reload(scope: .all)
         }
     }
 
@@ -427,11 +436,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.hide()
             return
         }
-        model?.activate()
         panel.show()
-        Task { @MainActor in
-            if await engine?.tick() != nil { model?.reload(refreshChrome: true) }
-        }
+        Task { _ = await engine?.tick() }
     }
 
     private static func storeFolder() -> URL {

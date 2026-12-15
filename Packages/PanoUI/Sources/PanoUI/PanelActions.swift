@@ -1,5 +1,3 @@
-import Foundation
-
 /// What the panel needs the app target to do. The panel is pure SwiftUI; the AppKit side
 /// (paste-back, closing the non-activating window) is injected so PanoUI stays testable and
 /// free of app-target dependencies. Pin and delete go straight to the store from the model.

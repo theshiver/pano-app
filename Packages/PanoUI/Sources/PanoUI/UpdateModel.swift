@@ -25,7 +25,7 @@ public final class UpdateModel {
         case downloading(Release, progress: Double?)
         case installing(Release)
         case openedInstaller(Release, message: String)
-        case failed(message: String, fallbackURL: URL?)
+        case failed(message: String, fallbackURL: URL?, release: Release? = nil)
     }
 
     public var status: Status = .idle
@@ -39,7 +39,9 @@ public final class UpdateModel {
             .installing(let release),
             .openedInstaller(let release, _):
             return release
-        case .idle, .checking, .upToDate, .failed:
+        case .failed(_, _, let release):
+            return release
+        case .idle, .checking, .upToDate:
             return nil
         }
     }
@@ -60,6 +62,8 @@ public final class UpdateModel {
 
     private let onCheck: () -> Void
     private let onInstall: () -> Void
+    private let onCancelDownload: () -> Void
+    private let onDismissInstaller: () -> Void
     private let onDismissBadge: (String) -> Void
     private let onAutomaticChecksChanged: (Bool) -> Void
 
@@ -68,6 +72,8 @@ public final class UpdateModel {
         dismissedBadgeVersion: String? = nil,
         onCheck: @escaping () -> Void = {},
         onInstall: @escaping () -> Void = {},
+        onCancelDownload: @escaping () -> Void = {},
+        onDismissInstaller: @escaping () -> Void = {},
         onDismissBadge: @escaping (String) -> Void = { _ in },
         onAutomaticChecksChanged: @escaping (Bool) -> Void = { _ in }
     ) {
@@ -75,6 +81,8 @@ public final class UpdateModel {
         self.dismissedBadgeVersion = dismissedBadgeVersion
         self.onCheck = onCheck
         self.onInstall = onInstall
+        self.onCancelDownload = onCancelDownload
+        self.onDismissInstaller = onDismissInstaller
         self.onDismissBadge = onDismissBadge
         self.onAutomaticChecksChanged = onAutomaticChecksChanged
     }
@@ -85,6 +93,14 @@ public final class UpdateModel {
 
     public func installAvailable() {
         onInstall()
+    }
+
+    public func cancelDownload() {
+        onCancelDownload()
+    }
+
+    public func dismissOpenedInstaller() {
+        onDismissInstaller()
     }
 
     public func dismissBadge(for version: String) {

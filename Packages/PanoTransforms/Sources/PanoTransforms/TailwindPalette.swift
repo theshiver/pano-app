@@ -1,5 +1,3 @@
-import Foundation
-
 /// Tailwind CSS v3.4 default palette (src/public/colors.js), 22 hues × 11 shades plus black/white.
 /// `nearest` finds the closest class by RGB distance; the transform marks inexact hits.
 enum TailwindPalette {
