@@ -1,5 +1,3 @@
-import Foundation
-
 /// The pasteboard types Pano stores, and the marker types it must honour. Kept in PanoCore
 /// because deciding what to keep is a capture concern; the store persists whatever it is given.
 public enum PasteboardUTIs {

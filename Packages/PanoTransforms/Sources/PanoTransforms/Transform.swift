@@ -1,5 +1,3 @@
-import Foundation
-
 /// A pure, synchronous conversion offered in the preview's transform bar (docs/02-architecture.md).
 /// `applies(to:)` decides whether the chip is even shown; `apply` produces the result.
 public protocol Transform: Sendable {

@@ -1,5 +1,4 @@
 import AppKit
-import PanoCore
 import PanoUI
 import SwiftUI
 

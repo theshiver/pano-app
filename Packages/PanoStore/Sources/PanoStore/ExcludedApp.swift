@@ -1,4 +1,3 @@
-import Foundation
 import GRDB
 
 /// An app Pano skips recording copies from (a privacy control). `excludedKinds` stores specific
