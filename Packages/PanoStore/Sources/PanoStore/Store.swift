@@ -286,34 +286,28 @@ public actor Store {
     /// Returns the number of clips removed.
     @discardableResult
     public func clearHistory() throws -> Int {
-        let (deleted, blobs) = try dbQueue.write { db -> (Int, [String]) in
-            let ids = try Int64.fetchAll(
-                db, sql: "SELECT id FROM clip WHERE is_pinned = 0 AND id NOT IN (SELECT clip_id FROM pinboard_clip)")
-            guard !ids.isEmpty else { return (0, []) }
-            let list = ids.map { "\($0)" }.joined(separator: ",")
-            let paths = try String.fetchAll(
-                db,
-                sql: "SELECT blob_path FROM clip_content WHERE clip_id IN (\(list)) AND blob_path IS NOT NULL"
-            )
-            try db.execute(sql: "DELETE FROM clip WHERE id IN (\(list))")
-            return (ids.count, paths)
-        }
-        for name in blobs {
-            try? FileManager.default.removeItem(at: blobsURL.appendingPathComponent(name))
-        }
-        return deleted
+        try deleteUnpinnedClips()
     }
 
     @discardableResult
     public func clearHistory(since cutoff: Date) throws -> Int {
+        try deleteUnpinnedClips(where: "last_seen_at >= ?", arguments: [cutoff])
+    }
+
+    private func deleteUnpinnedClips(
+        where extraPredicate: String? = nil,
+        arguments: StatementArguments = []
+    ) throws -> Int {
+        var predicates = ["is_pinned = 0", "id NOT IN (SELECT clip_id FROM pinboard_clip)"]
+        if let extraPredicate {
+            predicates.insert("(\(extraPredicate))", at: 0)
+        }
+        let whereClause = predicates.joined(separator: " AND ")
         let (deleted, blobs) = try dbQueue.write { db -> (Int, [String]) in
             let ids = try Int64.fetchAll(
                 db,
-                sql: """
-                    SELECT id FROM clip WHERE last_seen_at >= ? AND is_pinned = 0
-                    AND id NOT IN (SELECT clip_id FROM pinboard_clip)
-                    """,
-                arguments: [cutoff]
+                sql: "SELECT id FROM clip WHERE \(whereClause)",
+                arguments: arguments
             )
             guard !ids.isEmpty else { return (0, []) }
             let list = ids.map { "\($0)" }.joined(separator: ",")
@@ -419,28 +413,7 @@ public actor Store {
     /// disk, so their names are collected before the delete and unlinked afterwards.
     @discardableResult
     public func sweepExpired(now: Date = Date()) throws -> Int {
-        let (deleted, orphanedBlobs) = try dbQueue.write { db -> (Int, [String]) in
-            let ids = try Int64.fetchAll(
-                db,
-                sql: """
-                    SELECT id FROM clip WHERE expires_at IS NOT NULL AND expires_at < ? AND is_pinned = 0
-                    AND id NOT IN (SELECT clip_id FROM pinboard_clip)
-                    """,
-                arguments: [now]
-            )
-            guard !ids.isEmpty else { return (0, []) }
-            let list = ids.map { "\($0)" }.joined(separator: ",")
-            let paths = try String.fetchAll(
-                db,
-                sql: "SELECT blob_path FROM clip_content WHERE clip_id IN (\(list)) AND blob_path IS NOT NULL"
-            )
-            try db.execute(sql: "DELETE FROM clip WHERE id IN (\(list))")
-            return (ids.count, paths)
-        }
-        for name in orphanedBlobs {
-            try? FileManager.default.removeItem(at: blobsURL.appendingPathComponent(name))
-        }
-        return deleted
+        try deleteUnpinnedClips(where: "expires_at IS NOT NULL AND expires_at < ?", arguments: [now])
     }
 
     // MARK: Hashing
