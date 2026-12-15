@@ -522,3 +522,97 @@ private func databaseFilesContain(_ marker: String, in folder: URL) throws -> Bo
     #expect((folderPermissions & 0o777) == 0o700)
     #expect((blobsPermissions & 0o777) == 0o700)
 }
+
+private func clipUpdateTriggerSQL(in folder: URL) throws -> String? {
+    let dbQueue = try DatabaseQueue(path: folder.appendingPathComponent("pano.sqlite").path)
+    return try dbQueue.read { db in
+        try String.fetchOne(
+            db,
+            sql: "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'clip_au'"
+        )
+    }
+}
+
+private func verifyFTSIntegrity(in folder: URL) throws {
+    let dbQueue = try DatabaseQueue(path: folder.appendingPathComponent("pano.sqlite").path)
+    try dbQueue.write { db in
+        try db.execute(sql: "INSERT INTO clip_fts(clip_fts) VALUES ('integrity-check')")
+    }
+}
+
+@Test func clipUpdateTriggerIsScopedOnFreshDatabase() throws {
+    let (_, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let triggerSQL = try clipUpdateTriggerSQL(in: folder)
+    #expect(triggerSQL?.contains("AFTER UPDATE OF content, ocr_text ON clip") == true)
+    try verifyFTSIntegrity(in: folder)
+}
+
+@Test func clipUpdateTriggerIsScopedOnMigratedDatabase() async throws {
+    let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("pano-tests-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let dbPath = folder.appendingPathComponent("pano.sqlite").path
+
+    do {
+        let dbQueue = try DatabaseQueue(path: dbPath)
+        try Migrations.migrator().migrate(dbQueue, upTo: "v1.1-indexes")
+        let preMigrationSQL = try dbQueue.read { db in
+            try String.fetchOne(
+                db,
+                sql: "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'clip_au'"
+            )
+        }
+        #expect(preMigrationSQL?.contains("AFTER UPDATE ON clip") == true)
+        #expect(preMigrationSQL?.contains("AFTER UPDATE OF content, ocr_text ON clip") == false)
+    }
+
+    let store = try Store(folder: folder)
+    let postMigrationSQL = try clipUpdateTriggerSQL(in: folder)
+    #expect(postMigrationSQL?.contains("AFTER UPDATE OF content, ocr_text ON clip") == true)
+
+    let id = try await store.insert(text("migrated searchable clip"))
+    try await store.setPinned(true, id: id)
+    #expect(try await store.search("migrated").map(\.id) == [id])
+    try verifyFTSIntegrity(in: folder)
+}
+
+@Test func ftsStaysSynchronizedAcrossMetadataAndOCRUpdates() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let textId = try await store.insert(text("alpha beta gamma"))
+    let dedupId = try await store.insert(text("alpha beta gamma"))
+    #expect(dedupId == textId)
+    try await store.setPinned(true, id: textId)
+    try await store.setPinned(false, id: textId)
+    #expect(try await store.search("beta").map(\.id) == [textId])
+    try verifyFTSIntegrity(in: folder)
+
+    let imageId = try await store.insert(
+        ClipCapture(
+            kind: .image,
+            content: nil,
+            representations: [.init(uti: "public.png", data: Data("fake-png".utf8))]
+        )
+    )
+    try await store.setOCRText("initial invoice token", id: imageId)
+    #expect(try await store.search("initial").map(\.id) == [imageId])
+    try verifyFTSIntegrity(in: folder)
+
+    // Second OCR write replaces ocr_text while COALESCE keeps the initial content.
+    try await store.setOCRText("second receipt token", id: imageId)
+    #expect(try await store.search("second").map(\.id) == [imageId])
+    #expect(try await store.search("initial").map(\.id) == [imageId])
+    try verifyFTSIntegrity(in: folder)
+
+    // Third OCR write replaces ocr_text again; the previous OCR-only token must be removed from FTS.
+    try await store.setOCRText("final summary token", id: imageId)
+    #expect(try await store.search("final").map(\.id) == [imageId])
+    #expect(try await store.search("second").isEmpty)
+    #expect(try await store.search("initial").map(\.id) == [imageId])
+    try verifyFTSIntegrity(in: folder)
+}

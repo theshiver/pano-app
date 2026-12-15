@@ -101,6 +101,20 @@ enum Migrations {
             )
         }
 
+        migrator.registerMigration("v1.2-scope-fts-update-trigger") { db in
+            try db.execute(
+                sql: """
+                    DROP TRIGGER IF EXISTS clip_au;
+                    CREATE TRIGGER clip_au AFTER UPDATE OF content, ocr_text ON clip BEGIN
+                        INSERT INTO clip_fts(clip_fts, rowid, content, ocr_text)
+                        VALUES ('delete', old.id, old.content, old.ocr_text);
+                        INSERT INTO clip_fts(rowid, content, ocr_text)
+                        VALUES (new.id, new.content, new.ocr_text);
+                    END;
+                    """
+            )
+        }
+
         return migrator
     }
 }
