@@ -91,8 +91,10 @@ struct ClipRow: View {
 
     private var metadata: String {
         var parts: [String] = []
-        if item.isMasked { parts.append("hidden") }
-        if showLanguage, item.kind == .code, let language = PreviewCache.shared.language(for: item) {
+        if item.isMasked {
+            parts.append(contentsOf: MaskedCopy.rowMetadataParts(for: item))
+        }
+        if showLanguage, !item.isMasked, item.kind == .code, let language = PreviewCache.shared.language(for: item) {
             parts.append(language.rawValue)
         }
         if let source = item.sourceName ?? item.sourceBundleId { parts.append(source) }
@@ -132,7 +134,7 @@ struct ClipRow: View {
 
     nonisolated static func accessibilityText(for item: ClipListItem, metadata: String) -> String {
         var parts: [String] = [accessibleKind(item.kind)]
-        let summary = item.isMasked ? "hidden" : previewLine(for: item)
+        let summary = item.isMasked ? MaskedCopy.hiddenLabel() : previewLine(for: item)
         if !summary.isEmpty { parts.append(summary) }
         if item.isPinned { parts.append("pinned") }
         if !metadata.isEmpty { parts.append(metadata) }

@@ -19,6 +19,7 @@ private func makeClip(
         sourceName: "Notes",
         isPinned: isPinned,
         isMasked: isMasked,
+        sensitivity: .none,
         copyCount: 1,
         lastSeenAt: Date(),
         ocrText: nil

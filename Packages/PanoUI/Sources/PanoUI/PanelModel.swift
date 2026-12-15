@@ -46,12 +46,15 @@ public final class PanelModel {
                 if let oldValue, ocrStatusByClipId[oldValue] == .scanning {
                     ocrStatusByClipId.removeValue(forKey: oldValue)
                 }
+                clearRevealState()
                 let desiredTransformId = renderMarkdown && selectedIsMarkdown ? "markdown" : nil
                 setActiveTransformIdSilently(desiredTransformId)
                 scheduleTransformsForSelectedItem()
             }
         }
     }
+    public private(set) var revealedClipId: Int64?
+    public var revealTimeout: Duration = .seconds(15)
     public var activeTransformId: String? {
         didSet {
             if activeTransformId != oldValue {
@@ -118,6 +121,7 @@ public final class PanelModel {
     private var transformTask: Task<Void, Never>?
     private var transformGeneration: UInt64 = 0
     private var suppressTransformRecompute = false
+    private var revealTimerTask: Task<Void, Never>?
 
     public init(store: Store, actions: PanelActions) {
         self.store = store
@@ -133,12 +137,17 @@ public final class PanelModel {
     }
 
     public func activate() {
+        hideRevealed()
         withoutFilterReloads {
             query = ""
             selectedAppId = nil
             selectedPinboardId = nil
         }
         reload(selectTop: true, scope: .all)
+    }
+
+    public func deactivate() {
+        hideRevealed()
     }
 
     public func clearFilters() {
@@ -192,6 +201,9 @@ public final class PanelModel {
             if let newTotal { totalCount = newTotal }
             if let newBytes { storageBytes = newBytes }
             if fetchChrome, let appId, !apps.contains(where: { $0.id == appId }) { selectedAppId = nil }
+            if let revealed = revealedClipId, !items.contains(where: { $0.id == revealed && $0.isMasked }) {
+                clearRevealState()
+            }
             if fetchItems {
                 if selectTop || selectedId == nil || !items.contains(where: { $0.id == selectedId }) {
                     selectedId = items.first?.id
@@ -336,6 +348,57 @@ public final class PanelModel {
         items.first { $0.id == selectedId }
     }
 
+    public func isRevealed(_ id: Int64) -> Bool {
+        revealedClipId == id
+    }
+
+    public func isContentHidden(for item: ClipListItem) -> Bool {
+        item.isMasked && revealedClipId != item.id
+    }
+
+    public func revealSelected() {
+        guard let item = selectedItem, item.isMasked else { return }
+        revealedClipId = item.id
+        scheduleTransformsForSelectedItem()
+        scheduleRevealTimeout(for: item.id)
+    }
+
+    public func hideRevealed() {
+        let hadReveal = revealedClipId != nil
+        clearRevealState()
+        guard hadReveal else { return }
+        setActiveTransformIdSilently(nil)
+        scheduleTransformsForSelectedItem()
+    }
+
+    public func toggleRevealSelected() {
+        guard let item = selectedItem, item.isMasked else { return }
+        if revealedClipId == item.id {
+            hideRevealed()
+        } else {
+            revealSelected()
+        }
+    }
+
+    private func clearRevealState() {
+        revealTimerTask?.cancel()
+        revealTimerTask = nil
+        // Decoded output of a revealed secret must not outlive the reveal.
+        if let revealedClipId { previewCache.invalidate(id: revealedClipId) }
+        revealedClipId = nil
+    }
+
+    private func scheduleRevealTimeout(for id: Int64) {
+        revealTimerTask?.cancel()
+        let timeout = revealTimeout
+        revealTimerTask = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            guard let self, self.revealedClipId == id else { return }
+            self.hideRevealed()
+        }
+    }
+
     private func setActiveTransformIdSilently(_ id: String?) {
         suppressTransformRecompute = true
         activeTransformId = id
@@ -357,7 +420,7 @@ public final class PanelModel {
         transformTask?.cancel()
         transformTask = nil
 
-        guard let item = selectedItem, !item.isMasked, item.kind != .image, item.kind != .file,
+        guard let item = selectedItem, !isContentHidden(for: item), item.kind != .image, item.kind != .file,
             let content = item.content, !content.isEmpty
         else {
             availableTransforms = []
@@ -443,7 +506,7 @@ public final class PanelModel {
         transformTask?.cancel()
         transformTask = nil
 
-        guard let targetId = activeTransformId, let item = selectedItem, !item.isMasked,
+        guard let targetId = activeTransformId, let item = selectedItem, !isContentHidden(for: item),
             item.kind != .image, item.kind != .file,
             let content = item.content, !content.isEmpty
         else {
@@ -488,8 +551,8 @@ public final class PanelModel {
     }
 
     private func resolvedTransformOutput(for item: ClipListItem) -> TransformOutput? {
-        if !item.isMasked, let output = transformOutput { return output }
-        guard !item.isMasked, let targetId = activeTransformId, item.kind != .image, item.kind != .file,
+        if !isContentHidden(for: item), let output = transformOutput { return output }
+        guard !isContentHidden(for: item), let targetId = activeTransformId, item.kind != .image, item.kind != .file,
             let content = item.content, !content.isEmpty
         else { return nil }
         if let cached = previewCache.transformOutput(for: item.id, transformId: targetId) {
@@ -539,6 +602,9 @@ public final class PanelModel {
 
     public func toggleTransform(_ id: String) {
         activeTransformId = (activeTransformId == id) ? nil : id
+        if let revealedId = revealedClipId, revealedId == selectedId {
+            scheduleRevealTimeout(for: revealedId)
+        }
     }
 
     public func toggleHighlight() {
@@ -618,7 +684,9 @@ public final class PanelModel {
     }
 
     private var selectedIsMarkdown: Bool {
-        guard let item = selectedItem, !item.isMasked, item.kind == .code, item.content != nil else { return false }
+        guard let item = selectedItem, !isContentHidden(for: item), item.kind == .code, item.content != nil else {
+            return false
+        }
         return previewCache.language(for: item) == .markdown
     }
 
@@ -652,7 +720,7 @@ public final class PanelModel {
         if !plainText, let output = resolvedTransformOutput(for: item) {
             prefs?.usedPowerFeature = true
             actions.pasteText(output.text, output.html)
-        } else if plainText, let ocr = item.ocrText, !ocr.isEmpty {
+        } else if plainText, !isContentHidden(for: item), let ocr = item.ocrText, !ocr.isEmpty {
             prefs?.usedPowerFeature = true
             actions.pasteText(ocr, nil)
         } else {
@@ -713,15 +781,18 @@ public final class PanelModel {
     }
 
     public func close() {
+        hideRevealed()
         actions.close()
     }
 
     public func openSettings() {
+        hideRevealed()
         actions.close()
         actions.openSettings()
     }
 
     public func openUpdates() {
+        hideRevealed()
         actions.close()
         actions.openUpdates()
     }
