@@ -127,9 +127,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in RichPreview.prewarm() }
 
         let onboarding = OnboardingController(prefs: prefs, supportsAutoPaste: supportsAutoPaste) {
-            [weak self] loadSamples, enableAutoPaste in
+            [weak self] loadSamples, enableAutoPaste, checkForUpdates in
             #if DIRECT_DISTRIBUTION
                 prefs.autoPaste = enableAutoPaste
+                self?.updateService?.setAutomaticChecks(checkForUpdates)
             #endif
             if loadSamples {
                 Task {
@@ -139,7 +140,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         self.onboarding = onboarding
-        onboarding.showIfNeeded()
+        #if DIRECT_DISTRIBUTION
+            let showedOnboarding = onboarding.showIfNeeded()
+        #else
+            onboarding.showIfNeeded()
+        #endif
 
         #if DIRECT_DISTRIBUTION
             let isTrusted = { AutoPasteService.isTrusted }
@@ -183,7 +188,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         #if DIRECT_DISTRIBUTION
-            updateService.startIfEnabled()
+            if !showedOnboarding {
+                updateService.startIfEnabled()
+            }
         #endif
     }
 
