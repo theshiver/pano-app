@@ -4,6 +4,12 @@ import PanoCore
 import PanoStore
 import PanoTransforms
 
+public enum OCRStatus: Sendable, Equatable {
+    case scanning
+    case empty
+    case failed
+}
+
 @MainActor
 @Observable
 public final class PanelModel {
@@ -26,6 +32,7 @@ public final class PanelModel {
     public private(set) var selectedId: Int64? {
         didSet {
             if selectedId != oldValue {
+                if let oldValue { cancelInFlightOCR(for: oldValue) }
                 recomputeAvailableTransforms()
                 activeTransformId = renderMarkdown && selectedIsMarkdown ? "markdown" : nil
                 recomputeTransformOutput()
@@ -70,10 +77,19 @@ public final class PanelModel {
 
     public private(set) var focusRequests = 0
     public func requestSearchFocus() { focusRequests += 1 }
+    public private(set) var ocrStatusByClipId: [Int64: OCRStatus] = [:]
+    public func ocrStatus(for id: Int64) -> OCRStatus? { ocrStatusByClipId[id] }
 
     private let store: Store
     private let actions: PanelActions
     private var reloadTask: Task<Void, Never>?
+    private var ocrTasks: [Int64: Task<Void, Never>] = [:]
+    private var ocrTaskTokens: [Int64: UUID] = [:]
+    private var suppressReload = false
+    private(set) var reloadCount = 0
+    var recognizeText: @Sendable (Data) async -> OCRResult = { data in
+        await OCRService.recognizeText(in: data)
+    }
 
     public init(store: Store, actions: PanelActions) {
         self.store = store
@@ -82,10 +98,22 @@ public final class PanelModel {
     }
 
     public func activate() {
+        cancelAllOCRTasks()
+        suppressReload = true
         query = ""
         selectedAppId = nil
         selectedPinboardId = nil
+        suppressReload = false
         reload(selectTop: true, refreshChrome: true)
+    }
+
+    public func clearFilters() {
+        suppressReload = true
+        query = ""
+        selectedAppId = nil
+        selectedPinboardId = nil
+        suppressReload = false
+        reload(selectTop: true, refreshChrome: false)
     }
 
     public func reload(selectTop: Bool = false, refreshChrome: Bool = true) {
@@ -97,6 +125,8 @@ public final class PanelModel {
     }
 
     private func runReload(selectTop: Bool, refreshChrome: Bool, debounce: Duration) {
+        guard !suppressReload else { return }
+        reloadCount += 1
         let (searchText, transformToken) = Self.splitTransformToken(query)
         reloadTask?.cancel()
         let appId = selectedAppId
@@ -310,17 +340,80 @@ public final class PanelModel {
     public func toggleOCR() {
         ocrEnabled.toggle()
         onOCRChanged?(ocrEnabled)
-        guard ocrEnabled, let item = selectedItem, item.ocrText == nil else { return }
-        let id = item.id
-        Task {
-            let payload = await payload(for: id)
-            guard let image = payload.first(where: { PasteboardUTIs.imageUTIs.contains($0.uti) })?.data,
-                let text = await OCRService.recognizeText(in: image)
-            else { return }
-            try? await store.setOCRText(text, id: id)
-            prefs?.usedPowerFeature = true
-            reload(refreshChrome: false)
+        if !ocrEnabled {
+            cancelAllOCRTasks()
+            return
         }
+        guard let item = selectedItem, hasImage(item), item.ocrText == nil else { return }
+        runOCR(for: item.id)
+    }
+
+    public func retryOCR(for id: Int64) {
+        guard ocrEnabled else { return }
+        ocrStatusByClipId.removeValue(forKey: id)
+        runOCR(for: id)
+    }
+
+    private func runOCR(for id: Int64) {
+        ocrTasks[id]?.cancel()
+        let token = UUID()
+        ocrTaskTokens[id] = token
+        ocrStatusByClipId[id] = .scanning
+        let recognizer = recognizeText
+        ocrTasks[id] = Task { [weak self] in
+            guard let self else { return }
+            let payload = await self.payload(for: id)
+            guard !Task.isCancelled, self.ocrTaskTokens[id] == token else { return }
+            guard self.ocrEnabled, self.selectedId == id, self.items.contains(where: { $0.id == id }),
+                let image = payload.first(where: { PasteboardUTIs.imageUTIs.contains($0.uti) })?.data
+            else {
+                self.clearOCRTaskIfCurrent(id: id, token: token, clearScanning: true)
+                return
+            }
+            let result = await recognizer(image)
+            guard !Task.isCancelled, self.ocrTaskTokens[id] == token else { return }
+            guard self.ocrEnabled, self.selectedId == id, self.items.contains(where: { $0.id == id }) else {
+                self.clearOCRTaskIfCurrent(id: id, token: token, clearScanning: true)
+                return
+            }
+            self.clearOCRTaskIfCurrent(id: id, token: token, clearScanning: false)
+            switch result {
+            case .text(let text):
+                self.ocrStatusByClipId.removeValue(forKey: id)
+                try? await self.store.setOCRText(text, id: id)
+                self.prefs?.usedPowerFeature = true
+                self.reload(refreshChrome: false)
+            case .empty:
+                self.ocrStatusByClipId[id] = .empty
+            case .failed:
+                self.ocrStatusByClipId[id] = .failed
+            }
+        }
+    }
+
+    private func clearOCRTaskIfCurrent(id: Int64, token: UUID, clearScanning: Bool) {
+        guard ocrTaskTokens[id] == token else { return }
+        ocrTasks.removeValue(forKey: id)
+        ocrTaskTokens.removeValue(forKey: id)
+        if clearScanning, ocrStatusByClipId[id] == .scanning {
+            ocrStatusByClipId.removeValue(forKey: id)
+        }
+    }
+
+    private func cancelInFlightOCR(for id: Int64) {
+        ocrTasks[id]?.cancel()
+        ocrTasks.removeValue(forKey: id)
+        ocrTaskTokens.removeValue(forKey: id)
+        if ocrStatusByClipId[id] == .scanning {
+            ocrStatusByClipId.removeValue(forKey: id)
+        }
+    }
+
+    private func cancelAllOCRTasks() {
+        for task in ocrTasks.values { task.cancel() }
+        ocrTasks.removeAll()
+        ocrTaskTokens.removeAll()
+        ocrStatusByClipId = ocrStatusByClipId.filter { $0.value != .scanning }
     }
 
     public var selectedIsMarkdown: Bool {
@@ -402,6 +495,8 @@ public final class PanelModel {
     }
 
     public func deleteItem(_ id: Int64) {
+        cancelInFlightOCR(for: id)
+        ocrStatusByClipId.removeValue(forKey: id)
         PreviewCache.shared.invalidate(id: id)
         let boardId = selectedPinboardId
         Task {

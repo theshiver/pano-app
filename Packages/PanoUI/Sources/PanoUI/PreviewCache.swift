@@ -17,6 +17,7 @@ public final class PreviewCache {
     }
     private var highlights: [HighlightKey: CodeText.Result] = [:]
     private var highlightOrder: [HighlightKey] = []
+    private var themeColorsByName: [String: CodeText.ThemeColors] = [:]
 
     private var markdownTexts: [Int64: AttributedString] = [:]
     private var markdownOrder: [Int64] = []
@@ -49,6 +50,15 @@ public final class PreviewCache {
 
     func setHighlight(_ value: CodeText.Result, for id: Int64, theme: String) {
         insert(value, key: HighlightKey(id: id, theme: theme), dict: &highlights, order: &highlightOrder, limit: 40)
+        themeColorsByName[theme] = CodeText.ThemeColors(background: value.background, foreground: value.foreground)
+    }
+
+    func themeColors(for theme: String) -> CodeText.ThemeColors? {
+        themeColorsByName[theme]
+    }
+
+    func setThemeColors(_ value: CodeText.ThemeColors, for theme: String) {
+        themeColorsByName[theme] = value
     }
 
     func markdown(for id: Int64) -> AttributedString? {

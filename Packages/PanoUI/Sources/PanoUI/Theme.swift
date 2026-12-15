@@ -15,6 +15,7 @@ public enum Theme {
     public static let railWidth: CGFloat = 56
     public static let listWidth: CGFloat = 310
     public static let searchHeight: CGFloat = 44
+    public static let filterBarHeight: CGFloat = 32
     public static let statusHeight: CGFloat = 26
     public static let rowCorner: CGFloat = 7
     public static let dotSize: CGFloat = 22

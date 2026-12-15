@@ -21,10 +21,8 @@ public struct PanelView: View {
                     VStack(spacing: 0) {
                         searchRow
                         Divider()
-                        if showQuickFilters {
-                            quickFilterStrip
-                            Divider()
-                        }
+                        filterBar
+                        Divider()
                         list
                     }
                     .frame(width: Theme.listWidth)
@@ -59,7 +57,6 @@ public struct PanelView: View {
             model.commandHeld = new.contains(.command)
         }
         .onAppear {
-            model.activate()
             searchFocused = true
         }
         .onChange(of: model.focusRequests) { searchFocused = true }
@@ -67,6 +64,62 @@ public struct PanelView: View {
 
     private var showQuickFilters: Bool {
         model.query.isEmpty && model.selectedAppId == nil && model.selectedPinboardId == nil
+    }
+
+    private var filterBar: some View {
+        Group {
+            if showQuickFilters {
+                quickFilterStrip
+            } else {
+                activeFilterSummary
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: Theme.filterBarHeight)
+    }
+
+    private var activeFilterDescription: String {
+        var parts: [String] = []
+        if let boardId = model.selectedPinboardId,
+            let board = model.pinboards.first(where: { $0.id == boardId })
+        {
+            parts.append(board.name)
+        }
+        if let appId = model.selectedAppId {
+            let appName = model.apps.first(where: { $0.id == appId })?.name ?? appId
+            parts.append(appName)
+        }
+        let trimmed = model.query.trimmingCharacters(in: .whitespaces)
+        if !trimmed.isEmpty {
+            parts.append(trimmed)
+        }
+        if parts.isEmpty {
+            return String(localized: "Filtered")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var activeFilterSummary: some View {
+        HStack(spacing: 6) {
+            Text(activeFilterDescription)
+                .font(Theme.chipFont)
+                .foregroundStyle(Theme.secondary(scheme))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 6)
+            Button("Clear") {
+                model.clearFilters()
+                searchFocused = true
+            }
+            .font(Theme.chipFont)
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.accent)
+            .focusable(false)
+            .pointer()
+            .accessibilityLabel("Clear active filters")
+        }
+        .padding(.horizontal, 12)
+        .accessibilityElement(children: .contain)
     }
 
     private var quickFilterStrip: some View {

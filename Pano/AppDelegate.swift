@@ -427,7 +427,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.hide()
             return
         }
-        model?.activate()
         panel.show()
         Task { @MainActor in
             if await engine?.tick() != nil { model?.reload(refreshChrome: true) }

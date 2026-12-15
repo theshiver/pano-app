@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import PanoCore
 import Testing
 
 @testable import PanoStore
@@ -179,4 +180,129 @@ private func text(_ s: String) -> ClipCapture {
             keyCode: 36, modifiers: [.command], charactersIgnoringModifiers: "\r"
         ) == "⌘↩"
     )
+}
+
+private func imageClip() -> ClipCapture {
+    ClipCapture(
+        kind: .image,
+        content: nil,
+        representations: [.init(uti: "public.png", data: Data([0x89, 0x50, 0x4E, 0x47]))]
+    )
+}
+
+@MainActor
+@Test func ocrStatusTransitionsAndRetryClearsFailure() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let suiteName = "pano-ocr-test-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let prefs = Preferences(defaults: defaults)
+    prefs.ocrEnabled = false
+    model.prefs = prefs
+
+    let imageId = try await store.insert(imageClip())
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    model.recognizeText = { _ in
+        try? await Task.sleep(for: .milliseconds(40))
+        return .failed
+    }
+    model.toggleOCR()
+    #expect(model.ocrEnabled)
+    #expect(model.ocrStatus(for: imageId) == .scanning)
+
+    try await Task.sleep(for: .milliseconds(90))
+    #expect(model.ocrStatus(for: imageId) == .failed)
+
+    model.recognizeText = { _ in
+        try? await Task.sleep(for: .milliseconds(40))
+        return .empty
+    }
+    model.retryOCR(for: imageId)
+    #expect(model.ocrStatus(for: imageId) == .scanning)
+
+    try await Task.sleep(for: .milliseconds(90))
+    #expect(model.ocrStatus(for: imageId) == .empty)
+
+    model.recognizeText = { _ in .text("Detected text") }
+    model.retryOCR(for: imageId)
+    try await Task.sleep(for: .milliseconds(80))
+    #expect(model.ocrStatus(for: imageId) == nil)
+    #expect(model.selectedItem?.ocrText == "Detected text")
+}
+
+@MainActor
+@Test func staleOCRResultIgnoredOnSelectionChangeAndDelete() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let suiteName = "pano-ocr-cancel-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let prefs = Preferences(defaults: defaults)
+    prefs.ocrEnabled = true
+    model.prefs = prefs
+
+    let now = Date()
+    let textId = try await store.insert(text("plain"), now: now)
+    let imageId = try await store.insert(imageClip(), now: now.addingTimeInterval(10))
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.selectedId == imageId)
+
+    model.recognizeText = { _ in
+        try? await Task.sleep(for: .milliseconds(60))
+        return .failed
+    }
+    model.retryOCR(for: imageId)
+    #expect(model.ocrStatus(for: imageId) == .scanning)
+
+    model.select(textId)
+    #expect(model.ocrStatus(for: imageId) == nil)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(model.ocrStatus(for: imageId) == nil)
+
+    model.select(imageId)
+    model.retryOCR(for: imageId)
+    #expect(model.ocrStatus(for: imageId) == .scanning)
+
+    model.deleteItem(imageId)
+    #expect(model.ocrStatus(for: imageId) == nil)
+    try await Task.sleep(for: .milliseconds(100))
+    #expect(model.ocrStatus(for: imageId) == nil)
+}
+
+@MainActor
+@Test func activateTriggersSingleReloadWithActiveFilters() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let clipId = try await store.insert(
+        ClipCapture(
+            kind: .text,
+            content: "alpha",
+            representations: [.init(uti: "public.utf8-plain-text", data: Data("alpha".utf8))],
+            sourceBundleId: "com.apple.Safari",
+            sourceName: "Safari"
+        )
+    )
+    let boardId = try await store.createPinboard(name: "Work", colour: "#2A6DF0", icon: nil)
+    try await store.addToPinboard(clipId: clipId, pinboardId: boardId)
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    model.query = "alpha"
+    model.selectApp("com.apple.Safari")
+    model.selectPinboard(boardId)
+
+    let reloadsBefore = model.reloadCount
+    model.activate()
+    #expect(model.reloadCount == reloadsBefore + 1)
+    #expect(model.query.isEmpty)
+    #expect(model.selectedAppId == nil)
+    #expect(model.selectedPinboardId == nil)
 }
