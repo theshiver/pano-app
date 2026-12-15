@@ -10,17 +10,27 @@ public final class PanelModel {
     public private(set) var items: [ClipListItem] = []
     public private(set) var apps: [SourceApp] = []
     public private(set) var selectedAppId: String? {
-        didSet { if selectedAppId != oldValue { reload(refreshChrome: false) } }
+        didSet {
+            if !suppressFilterReloads, selectedAppId != oldValue {
+                reload(scope: .items)
+            }
+        }
     }
     public private(set) var pinboards: [Pinboard] = []
     public private(set) var totalCount = 0
     public private(set) var storageBytes: Int64 = 0
     public private(set) var selectedPinboardId: Int64? {
-        didSet { if selectedPinboardId != oldValue { reload(refreshChrome: false) } }
+        didSet {
+            if !suppressFilterReloads, selectedPinboardId != oldValue {
+                reload(scope: .items)
+            }
+        }
     }
     public var query: String = "" {
         didSet {
-            if query != oldValue { reloadSearch() }
+            if !suppressFilterReloads, query != oldValue {
+                reloadSearch()
+            }
         }
     }
     public private(set) var selectedId: Int64? {
@@ -74,6 +84,8 @@ public final class PanelModel {
     private let store: Store
     private let actions: PanelActions
     private var reloadTask: Task<Void, Never>?
+    @ObservationIgnored private var suppressFilterReloads = false
+    @ObservationIgnored var onReload: ((ReloadScope) -> Void)?
 
     public init(store: Store, actions: PanelActions) {
         self.store = store
@@ -81,57 +93,74 @@ public final class PanelModel {
         ClipDrag.payload = { id in (try? await store.payload(of: id)) ?? [] }
     }
 
-    public func activate() {
-        query = ""
-        selectedAppId = nil
-        selectedPinboardId = nil
-        reload(selectTop: true, refreshChrome: true)
+    private func withoutFilterReloads(_ body: () -> Void) {
+        let previous = suppressFilterReloads
+        suppressFilterReloads = true
+        defer { suppressFilterReloads = previous }
+        body()
     }
 
-    public func reload(selectTop: Bool = false, refreshChrome: Bool = true) {
-        runReload(selectTop: selectTop, refreshChrome: refreshChrome, debounce: .zero)
+    public func activate() {
+        withoutFilterReloads {
+            query = ""
+            selectedAppId = nil
+            selectedPinboardId = nil
+        }
+        reload(selectTop: true, scope: .all)
+    }
+
+    public func reload(selectTop: Bool = false, scope: ReloadScope = .all) {
+        runReload(selectTop: selectTop, scope: scope, debounce: .zero)
     }
 
     private func reloadSearch() {
-        runReload(selectTop: false, refreshChrome: false, debounce: searchDebounce)
+        runReload(selectTop: false, scope: .items, debounce: searchDebounce)
     }
 
-    private func runReload(selectTop: Bool, refreshChrome: Bool, debounce: Duration) {
+    private func runReload(selectTop: Bool, scope: ReloadScope, debounce: Duration) {
+        guard !scope.isEmpty else { return }
+        onReload?(scope)
         let (searchText, transformToken) = Self.splitTransformToken(query)
         reloadTask?.cancel()
         let appId = selectedAppId
         let boardId = selectedPinboardId
+        let fetchItems = scope.contains(.items)
+        let fetchPinboards = scope.contains(.pinboards)
+        let fetchChrome = scope.contains(.chrome)
         reloadTask = Task {
             if debounce > .zero {
                 try? await Task.sleep(for: debounce)
                 guard !Task.isCancelled else { return }
             }
-            if refreshChrome {
-                async let rail = (try? await store.sourceApps(limit: 12)) ?? []
-                async let boards = (try? await store.pinboards()) ?? []
-                async let total = (try? await store.count()) ?? 0
-                async let bytes = await store.storageBytes()
-                let result = await fetch(appId.map { "app:\($0) " + searchText } ?? searchText, pinboardId: boardId)
-                guard !Task.isCancelled else { return }
-                items = result
-                apps = await rail
-                pinboards = await boards
-                totalCount = await total
-                storageBytes = await bytes
-            } else {
-                let result = await fetch(appId.map { "app:\($0) " + searchText } ?? searchText, pinboardId: boardId)
-                guard !Task.isCancelled else { return }
-                items = result
-            }
-            if let appId, !apps.contains(where: { $0.id == appId }) { selectedAppId = nil }
-            if selectTop || selectedId == nil || !items.contains(where: { $0.id == selectedId }) {
-                selectedId = items.first?.id
-            } else {
-                recomputeAvailableTransforms()
-                recomputeTransformOutput()
-            }
-            if let transformToken, availableTransforms.contains(where: { $0.id == transformToken }) {
-                activeTransformId = transformToken
+            async let fetchedApps: [SourceApp]? = fetchChrome ? (try? await store.sourceApps(limit: 12)) ?? [] : nil
+            async let fetchedPinboards: [Pinboard]? = fetchPinboards ? (try? await store.pinboards()) ?? [] : nil
+            async let fetchedTotal: Int? = fetchChrome ? (try? await store.count()) ?? 0 : nil
+            async let fetchedBytes: Int64? = fetchChrome ? await store.storageBytes() : nil
+            let newItems: [ClipListItem]? =
+                fetchItems
+                ? await fetch(appId.map { "app:\($0) " + searchText } ?? searchText, pinboardId: boardId)
+                : nil
+            let newApps = await fetchedApps
+            let newPinboards = await fetchedPinboards
+            let newTotal = await fetchedTotal
+            let newBytes = await fetchedBytes
+            guard !Task.isCancelled else { return }
+            if let newItems { items = newItems }
+            if let newApps { apps = newApps }
+            if let newPinboards { pinboards = newPinboards }
+            if let newTotal { totalCount = newTotal }
+            if let newBytes { storageBytes = newBytes }
+            if fetchChrome, let appId, !apps.contains(where: { $0.id == appId }) { selectedAppId = nil }
+            if fetchItems {
+                if selectTop || selectedId == nil || !items.contains(where: { $0.id == selectedId }) {
+                    selectedId = items.first?.id
+                } else {
+                    recomputeAvailableTransforms()
+                    recomputeTransformOutput()
+                }
+                if let transformToken, availableTransforms.contains(where: { $0.id == transformToken }) {
+                    activeTransformId = transformToken
+                }
             }
         }
     }
@@ -210,22 +239,27 @@ public final class PanelModel {
     public func createPinboard(name: String, colour: String, icon: String?) {
         Task {
             _ = try? await store.createPinboard(name: name, colour: colour, icon: icon)
-            reload(refreshChrome: true)
+            reload(scope: .pinboards)
         }
     }
 
     public func deletePinboard(_ id: Int64) {
-        if selectedPinboardId == id { selectedPinboardId = nil }
+        let wasSelected = selectedPinboardId == id
+        if wasSelected {
+            withoutFilterReloads { selectedPinboardId = nil }
+        }
         Task {
             try? await store.deletePinboard(id: id)
-            reload(refreshChrome: true)
+            reload(scope: wasSelected ? [.pinboards, .items] : .pinboards)
         }
     }
 
     public func addClip(_ clipId: Int64, toPinboard id: Int64) {
         Task {
             try? await store.addToPinboard(clipId: clipId, pinboardId: id)
-            reload(refreshChrome: true)
+            if selectedPinboardId == id {
+                reload(scope: .items)
+            }
         }
     }
 
@@ -239,7 +273,9 @@ public final class PanelModel {
             } else {
                 try? await store.addToPinboard(clipId: clipId, pinboardId: boardId)
             }
-            reload(refreshChrome: true)
+            if selectedPinboardId == boardId {
+                reload(scope: .items)
+            }
         }
     }
 
@@ -319,7 +355,7 @@ public final class PanelModel {
             else { return }
             try? await store.setOCRText(text, id: id)
             prefs?.usedPowerFeature = true
-            reload(refreshChrome: false)
+            reload(scope: .items)
         }
     }
 
@@ -386,7 +422,7 @@ public final class PanelModel {
         let newValue = !item.isPinned
         Task {
             try? await store.setPinned(newValue, id: id)
-            reload(refreshChrome: true)
+            reload(scope: .items)
         }
     }
 
@@ -407,10 +443,11 @@ public final class PanelModel {
         Task {
             if let boardId {
                 try? await store.removeFromPinboard(clipId: id, pinboardId: boardId)
+                reload(scope: .items)
             } else {
                 try? await store.delete(id: id)
+                reload(scope: [.items, .chrome])
             }
-            reload(refreshChrome: true)
         }
     }
 
