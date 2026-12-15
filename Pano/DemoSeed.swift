@@ -197,7 +197,9 @@
                     kind: .image, content: nil, representations: [.init(uti: "public.png", data: shot)],
                     sourceBundleId: xcode.0, sourceName: xcode.1),
                 now: now.addingTimeInterval(-10 * 60))
-            if let text = await OCRService.recognizeText(in: shot) { try await store.setOCRText(text, id: shotId) }
+            if case .text(let text) = await OCRService.recognizeText(in: shot) {
+                try await store.setOCRText(text, id: shotId)
+            }
 
             let snippets = try await store.createPinboard(name: "Snippets", colour: "#8B5CF6", icon: nil)
             for index in [0, 4, 5] { try await store.addToPinboard(clipId: ids[index], pinboardId: snippets) }
