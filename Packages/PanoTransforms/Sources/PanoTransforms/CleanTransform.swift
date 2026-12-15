@@ -14,29 +14,59 @@ public struct CleanTransform: Transform {
         if String.isWhitespaceOrNewline(first) || String.isWhitespaceOrNewline(last) {
             return true
         }
-        return text.utf8.withContiguousStorageIfAvailable { Self.scanBytes($0) }
-            ?? Self.scanBytes(text.utf8)
+        if let result = text.utf8.withContiguousStorageIfAvailable({ Self.scanBuffer($0) }) {
+            return result
+        }
+        return Self.scanUTF8View(text.utf8)
     }
 
-    private static func scanBytes<C: Collection>(_ bytes: C) -> Bool where C.Element == UInt8 {
+    private static func scanBuffer(_ buffer: UnsafeBufferPointer<UInt8>) -> Bool {
+        guard let base = buffer.baseAddress else { return false }
+        let count = buffer.count
         var prevWasSpace = false
         var prevByte: UInt8 = 0
         var newlineRun = 0
-        for byte in bytes {
-            switch byte {
-            case 0x0D, 0x09:  // \r, \t
+        var i = 0
+        while i < count {
+            let byte = base[i]
+            if byte == 0x0D || byte == 0x09 || (byte == 0xAD && prevByte == 0xC2) {
                 return true
-            case 0xAD where prevByte == 0xC2:  // U+00AD soft hyphen (UTF-8: C2 AD)
-                return true
-            case 0x20:  // ' '
+            }
+            if byte == 0x20 {
                 if prevWasSpace { return true }
                 prevWasSpace = true
                 newlineRun = 0
-            case 0x0A:  // '\n'
+            } else if byte == 0x0A {
                 if prevWasSpace { return true }
                 newlineRun += 1
                 if newlineRun >= 3 { return true }
-            default:
+            } else {
+                prevWasSpace = false
+                newlineRun = 0
+            }
+            prevByte = byte
+            i += 1
+        }
+        return false
+    }
+
+    private static func scanUTF8View(_ utf8: String.UTF8View) -> Bool {
+        var prevWasSpace = false
+        var prevByte: UInt8 = 0
+        var newlineRun = 0
+        for byte in utf8 {
+            if byte == 0x0D || byte == 0x09 || (byte == 0xAD && prevByte == 0xC2) {
+                return true
+            }
+            if byte == 0x20 {
+                if prevWasSpace { return true }
+                prevWasSpace = true
+                newlineRun = 0
+            } else if byte == 0x0A {
+                if prevWasSpace { return true }
+                newlineRun += 1
+                if newlineRun >= 3 { return true }
+            } else {
                 prevWasSpace = false
                 newlineRun = 0
             }

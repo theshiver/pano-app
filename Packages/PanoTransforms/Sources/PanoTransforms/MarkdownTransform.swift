@@ -15,23 +15,38 @@ public struct MarkdownTransform: Transform {
 
     public func applies(to text: String) -> Bool {
         let hasPotentialMarkup =
-            text.utf8.withContiguousStorageIfAvailable { Self.containsMarkupTriggerByte($0) }
-            ?? Self.containsMarkupTriggerByte(text.utf8)
+            text.utf8.withContiguousStorageIfAvailable { Self.containsMarkupTriggerBuffer($0) }
+            ?? Self.containsMarkupTriggerUTF8(text.utf8)
         guard hasPotentialMarkup, let regex = Self.markupRegex else { return false }
         let range = NSRange(location: 0, length: text.utf16.count)
         return regex.firstMatch(in: text, range: range) != nil
     }
 
-    private static func containsMarkupTriggerByte<C: Collection>(_ bytes: C) -> Bool where C.Element == UInt8 {
-        for byte in bytes {
-            if byte >= 0x80 { return true }
-            switch byte {
-            case 0x23, 0x2A, 0x2B, 0x2D, 0x30...0x39, 0x3E, 0x5B, 0x5F, 0x60:
-                // #, *, +, -, 0-9, >, [, _, `
-                return true
-            default:
-                continue
-            }
+    private static func isMarkupTriggerByte(_ byte: UInt8) -> Bool {
+        if byte >= 0x80 { return true }
+        switch byte {
+        case 0x23, 0x2A, 0x2B, 0x2D, 0x30...0x39, 0x3E, 0x5B, 0x5F, 0x60:
+            // #, *, +, -, 0-9, >, [, _, `
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func containsMarkupTriggerBuffer(_ buffer: UnsafeBufferPointer<UInt8>) -> Bool {
+        guard let base = buffer.baseAddress else { return false }
+        let count = buffer.count
+        var i = 0
+        while i < count {
+            if isMarkupTriggerByte(base[i]) { return true }
+            i += 1
+        }
+        return false
+    }
+
+    private static func containsMarkupTriggerUTF8(_ utf8: String.UTF8View) -> Bool {
+        for byte in utf8 where isMarkupTriggerByte(byte) {
+            return true
         }
         return false
     }
