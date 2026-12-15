@@ -3,6 +3,7 @@ import Testing
 
 @testable import PanoUI
 
+@MainActor
 private func isolatedPreferences() -> (Preferences, UserDefaults, String) {
     let suite = "com.cancetin.pano.tests.\(UUID().uuidString)"
     let defaults = UserDefaults(suiteName: suite) ?? .standard
