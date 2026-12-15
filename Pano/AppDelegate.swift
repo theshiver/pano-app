@@ -57,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await engine.setOnChange { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, self.panel?.isVisible == true else { return }
-                    self.model?.reload(refreshChrome: true)
+                    self.model?.reload(scope: .all)
                 }
             }
             await engine.start()
@@ -134,7 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if loadSamples {
                 Task {
                     await StarterSeed.seedIfEmpty(store)
-                    await MainActor.run { self?.model?.reload(selectTop: true, refreshChrome: true) }
+                    await MainActor.run { self?.model?.reload(selectTop: true, scope: .all) }
                 }
             }
         }
@@ -173,9 +173,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onMaskSecretsChanged: { [weak self] enabled in
                 Task { await self?.engine?.setMaskSecrets(enabled) }
             },
-            onHighlightChanged: { [weak self] _ in self?.model?.reload(refreshChrome: false) },
-            onThemeChanged: { [weak self] _ in self?.model?.reload(refreshChrome: false) },
-            onRetentionChanged: { [weak self] in self?.model?.reload(refreshChrome: true) },
+            onHighlightChanged: { [weak self] _ in self?.model?.reload(scope: .items) },
+            onThemeChanged: { [weak self] _ in self?.model?.reload(scope: .items) },
+            onRetentionChanged: { [weak self] in self?.model?.reload(scope: .all) },
             onClearLastHour: { [weak self] in self?.clearRecent(seconds: 3600) },
             onClearAllHistory: { [weak self] in self?.clearHistory() },
             isCapturePaused: { [weak self] in self?.isPaused ?? false },
@@ -399,7 +399,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             _ = try? await store?.clearHistory(since: cutoff)
             PreviewCache.shared.clearAll()
-            model?.reload(refreshChrome: true)
+            model?.reload(scope: .all)
         }
     }
 
@@ -417,7 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             _ = try? await store?.clearHistory()
             PreviewCache.shared.clearAll()
-            model?.reload(refreshChrome: true)
+            model?.reload(scope: .all)
         }
     }
 
@@ -427,11 +427,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.hide()
             return
         }
-        model?.activate()
         panel.show()
-        Task { @MainActor in
-            if await engine?.tick() != nil { model?.reload(refreshChrome: true) }
-        }
+        Task { _ = await engine?.tick() }
     }
 
     private static func storeFolder() -> URL {

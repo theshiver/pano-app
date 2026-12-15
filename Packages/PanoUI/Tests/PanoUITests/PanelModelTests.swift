@@ -14,8 +14,14 @@ private func makeModel() throws -> (PanelModel, Store, URL) {
     return (PanelModel(store: store, actions: actions), store, folder)
 }
 
-private func text(_ s: String) -> ClipCapture {
-    ClipCapture(kind: .text, content: s, representations: [.init(uti: "public.utf8-plain-text", data: Data(s.utf8))])
+private func text(_ s: String, appId: String? = nil, appName: String? = nil) -> ClipCapture {
+    ClipCapture(
+        kind: .text,
+        content: s,
+        representations: [.init(uti: "public.utf8-plain-text", data: Data(s.utf8))],
+        sourceBundleId: appId,
+        sourceName: appName
+    )
 }
 
 @MainActor
@@ -179,4 +185,232 @@ private func text(_ s: String) -> ClipCapture {
             keyCode: 36, modifiers: [.command], charactersIgnoringModifiers: "\r"
         ) == "⌘↩"
     )
+}
+
+@MainActor
+@Test func activateWithActiveFiltersRunsSingleReload() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date()
+    try await store.insert(text("oldest", appId: "com.apple.Safari", appName: "Safari"), now: now)
+    try await store.insert(
+        text("newest", appId: "com.apple.Safari", appName: "Safari"),
+        now: now.addingTimeInterval(10)
+    )
+    let boardId = try await store.createPinboard(name: "Work", colour: "#2A6DF0", icon: nil)
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    model.query = "oldest"
+    model.selectApp("com.apple.Safari")
+    model.selectPinboard(boardId)
+    try await Task.sleep(for: .milliseconds(50))
+
+    var scopes: [ReloadScope] = []
+    model.onReload = { scopes.append($0) }
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(scopes == [.all])
+    #expect(model.query.isEmpty)
+    #expect(model.selectedAppId == nil)
+    #expect(model.selectedPinboardId == nil)
+    #expect(model.items.first?.content == "newest")
+    #expect(model.selectedId == model.items.first?.id)
+}
+
+@MainActor
+@Test func togglePinReloadsItemsOnlyWithoutChromeQueries() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date()
+    let aId = try await store.insert(text("a", appId: "com.apple.Safari", appName: "Safari"), now: now)
+    try await store.insert(
+        text("b", appId: "com.apple.Safari", appName: "Safari"),
+        now: now.addingTimeInterval(10)
+    )
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    let initialTotal = model.totalCount
+    let initialApps = model.apps
+    let initialBytes = model.storageBytes
+
+    // Insert an out-of-band clip from a new app so any chrome query would change model chrome state.
+    try await store.insert(
+        text("extra", appId: "com.example.Extra", appName: "Extra"),
+        now: now.addingTimeInterval(20)
+    )
+
+    var scopes: [ReloadScope] = []
+    model.onReload = { scopes.append($0) }
+
+    model.togglePin(aId)
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(scopes == [.items])
+    #expect(model.items.first?.id == aId)
+    #expect(model.items.first?.isPinned == true)
+    #expect(model.totalCount == initialTotal)
+    #expect(model.apps == initialApps)
+    #expect(model.storageBytes == initialBytes)
+}
+
+@MainActor
+@Test func createAndDeletePinboardScopeReloads() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    try await store.insert(text("alpha", appId: "com.apple.Safari", appName: "Safari"))
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    let initialTotal = model.totalCount
+    let initialApps = model.apps
+    try await store.insert(text("extra", appId: "com.example.Extra", appName: "Extra"))
+
+    var scopes: [ReloadScope] = []
+    model.onReload = { scopes.append($0) }
+
+    model.createPinboard(name: "Work", colour: "#2A6DF0", icon: "briefcase")
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(scopes == [.pinboards])
+    #expect(model.pinboards.map(\.name) == ["Work"])
+    #expect(model.totalCount == initialTotal)
+    #expect(model.apps == initialApps)
+
+    model.createPinboard(name: "Personal", colour: "#34C759", icon: nil)
+    try await Task.sleep(for: .milliseconds(50))
+
+    let workId = try #require(model.pinboards.first { $0.name == "Work" }?.id)
+    let personalId = try #require(model.pinboards.first { $0.name == "Personal" }?.id)
+
+    scopes.removeAll()
+    model.deletePinboard(personalId)
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(scopes == [.pinboards])
+    #expect(model.pinboards.map(\.name) == ["Work"])
+    #expect(model.totalCount == initialTotal)
+    #expect(model.apps == initialApps)
+
+    model.selectPinboard(workId)
+    try await Task.sleep(for: .milliseconds(50))
+
+    scopes.removeAll()
+    model.deletePinboard(workId)
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(scopes == [[.pinboards, .items]])
+    #expect(model.selectedPinboardId == nil)
+    #expect(model.pinboards.isEmpty)
+    #expect(model.totalCount == initialTotal)
+    #expect(model.apps == initialApps)
+}
+
+@MainActor
+@Test func pinboardMembershipEditsScopeReloads() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let alphaId = try await store.insert(text("alpha", appId: "com.apple.Safari", appName: "Safari"))
+    let boardId = try await store.createPinboard(name: "Work", colour: "#2A6DF0", icon: nil)
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    let initialTotal = model.totalCount
+    let initialApps = model.apps
+    try await store.insert(text("extra", appId: "com.example.Extra", appName: "Extra"))
+
+    var scopes: [ReloadScope] = []
+    model.onReload = { scopes.append($0) }
+
+    // Adding or toggling membership while not viewing that pinboard skips reloading.
+    model.addClip(alphaId, toPinboard: boardId)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(scopes.isEmpty)
+
+    model.toggleSelectedClipInPinboard(rank: 1)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(scopes.isEmpty)
+
+    // Viewing the target pinboard reloads only .items.
+    model.selectPinboard(boardId)
+    try await Task.sleep(for: .milliseconds(50))
+
+    scopes.removeAll()
+    model.addClip(alphaId, toPinboard: boardId)
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(scopes == [.items])
+    #expect(model.items.map(\.id) == [alphaId])
+    #expect(model.totalCount == initialTotal)
+    #expect(model.apps == initialApps)
+
+    scopes.removeAll()
+    model.toggleSelectedClipInPinboard(rank: 1)
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(scopes == [.items])
+    #expect(model.items.isEmpty)
+    #expect(model.totalCount == initialTotal)
+    #expect(model.apps == initialApps)
+}
+
+@MainActor
+@Test func deleteItemScopesByPinboardVsHistory() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date()
+    let alphaId = try await store.insert(text("alpha", appId: "com.apple.Safari", appName: "Safari"), now: now)
+    let betaId = try await store.insert(
+        text("beta", appId: "com.apple.Safari", appName: "Safari"),
+        now: now.addingTimeInterval(10)
+    )
+    let boardId = try await store.createPinboard(name: "Work", colour: "#2A6DF0", icon: nil)
+    try await store.addToPinboard(clipId: alphaId, pinboardId: boardId)
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    let initialTotal = model.totalCount
+    let initialApps = model.apps
+    try await store.insert(
+        text("extra", appId: "com.example.Extra", appName: "Extra"),
+        now: now.addingTimeInterval(20)
+    )
+
+    model.selectPinboard(boardId)
+    try await Task.sleep(for: .milliseconds(50))
+
+    var scopes: [ReloadScope] = []
+    model.onReload = { scopes.append($0) }
+
+    // Removing from an active pinboard reloads only .items.
+    model.deleteItem(alphaId)
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(scopes == [.items])
+    #expect(model.items.isEmpty)
+    #expect(model.totalCount == initialTotal)
+    #expect(model.apps == initialApps)
+
+    // Permanently deleting from history reloads [.items, .chrome].
+    model.selectPinboard(nil)
+    try await Task.sleep(for: .milliseconds(50))
+
+    scopes.removeAll()
+    model.deleteItem(betaId)
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(scopes == [[.items, .chrome]])
+    #expect(!model.items.contains { $0.id == betaId })
+    #expect(model.totalCount == 2)
+    #expect(model.apps.contains { $0.id == "com.example.Extra" })
 }
