@@ -208,17 +208,85 @@ public actor Store {
         }
     }
 
+    public func contents(of clipId: Int64, utis: Set<String>) throws -> [ClipContent] {
+        guard !utis.isEmpty else { return [] }
+        let placeholders = Array(repeating: "?", count: utis.count).joined(separator: ", ")
+        var args: [DatabaseValueConvertible] = [clipId]
+        for uti in utis.sorted() { args.append(uti) }
+        return try dbQueue.read { db in
+            try ClipContent.fetchAll(
+                db,
+                sql: """
+                    SELECT * FROM clip_content
+                    WHERE clip_id = ? AND uti IN (\(placeholders))
+                    ORDER BY position
+                    """,
+                arguments: StatementArguments(args)
+            )
+        }
+    }
+
     /// The stored representations of a clip, in order, with their bytes loaded (inline or from a
     /// blob file). This is what PasteService writes back to the pasteboard.
     public func payload(of clipId: Int64) throws -> [(uti: String, data: Data)] {
-        try contents(of: clipId).map { content in
-            if let data = content.data {
-                return (content.uti, data)
-            }
-            guard let name = content.blobPath else { return (content.uti, Data()) }
-            let data = try Data(contentsOf: blobsURL.appendingPathComponent(name))
+        try contents(of: clipId).map { try loadRepresentation($0) }
+    }
+
+    /// The stored representations of a clip matching `utis`, in stored `position` order. Only
+    /// matching rows are fetched from SQLite and loaded from disk.
+    public func payload(of clipId: Int64, utis: Set<String>) throws -> [(uti: String, data: Data)] {
+        try contents(of: clipId, utis: utis).map { try loadRepresentation($0) }
+    }
+
+    /// The first stored representation of a clip matching any UTI in `utis`, in stored `position`
+    /// order. Reads at most one row from SQLite and at most one blob from disk.
+    public func firstPayload(of clipId: Int64, utis: Set<String>) throws -> (uti: String, data: Data)? {
+        guard !utis.isEmpty else { return nil }
+        let placeholders = Array(repeating: "?", count: utis.count).joined(separator: ", ")
+        var args: [DatabaseValueConvertible] = [clipId]
+        for uti in utis.sorted() { args.append(uti) }
+        let content = try dbQueue.read { db in
+            try ClipContent.fetchOne(
+                db,
+                sql: """
+                    SELECT * FROM clip_content
+                    WHERE clip_id = ? AND uti IN (\(placeholders))
+                    ORDER BY position
+                    LIMIT 1
+                    """,
+                arguments: StatementArguments(args)
+            )
+        }
+        guard let content else { return nil }
+        return try loadRepresentation(content)
+    }
+
+    /// The first stored representation of a clip matching `uti`, in stored `position` order.
+    /// Reads at most one row from SQLite and at most one blob from disk.
+    public func firstPayload(of clipId: Int64, uti: String) throws -> (uti: String, data: Data)? {
+        let content = try dbQueue.read { db in
+            try ClipContent.fetchOne(
+                db,
+                sql: """
+                    SELECT * FROM clip_content
+                    WHERE clip_id = ? AND uti = ?
+                    ORDER BY position
+                    LIMIT 1
+                    """,
+                arguments: [clipId, uti]
+            )
+        }
+        guard let content else { return nil }
+        return try loadRepresentation(content)
+    }
+
+    private func loadRepresentation(_ content: ClipContent) throws -> (uti: String, data: Data) {
+        if let data = content.data {
             return (content.uti, data)
         }
+        guard let name = content.blobPath else { return (content.uti, Data()) }
+        let data = try Data(contentsOf: blobsURL.appendingPathComponent(name))
+        return (content.uti, data)
     }
 
     public func count() throws -> Int {

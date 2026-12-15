@@ -55,6 +55,66 @@ func searchUnder10msAt100kRows() async throws {
     #expect(median < 10.0)
 }
 
+@Test("filtered payload reads avoid loading unrelated large blobs")
+func filteredPayloadReadBenchmark() async throws {
+    let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("pano-payload-bench-\(UUID().uuidString)", isDirectory: true)
+    let store = try Store(folder: folder)
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let tiffBlob = Data(repeating: 0x11, count: 4 * 1024 * 1024)
+    let pngBlob = Data(repeating: 0x22, count: 512 * 1024)
+    let htmlBlob = Data(repeating: 0x33, count: 128 * 1024)
+    let plainData = Data("Hello benchmark".utf8)
+
+    let id = try await store.insert(
+        ClipCapture(
+            kind: .richtext,
+            content: "Hello benchmark",
+            representations: [
+                .init(uti: "public.tiff", data: tiffBlob),
+                .init(uti: "public.png", data: pngBlob),
+                .init(uti: "public.html", data: htmlBlob),
+                .init(uti: "public.utf8-plain-text", data: plainData),
+            ]
+        )
+    )
+
+    func measureMedianMs(_ body: () async throws -> Int) async throws -> (medianMs: Double, bytes: Int) {
+        var timings: [Double] = []
+        var loadedBytes = 0
+        for _ in 0..<7 {
+            let t0 = DispatchTime.now()
+            loadedBytes = try await body()
+            timings.append(Double(DispatchTime.now().uptimeNanoseconds - t0.uptimeNanoseconds) / 1_000_000)
+        }
+        return (timings.sorted()[timings.count / 2], loadedBytes)
+    }
+
+    let full = try await measureMedianMs {
+        try await store.payload(of: id).reduce(0) { $0 + $1.data.count }
+    }
+    let rich = try await measureMedianMs {
+        try await store.payload(of: id, utis: ["public.rtf", "public.html"]).reduce(0) { $0 + $1.data.count }
+    }
+    let plain = try await measureMedianMs {
+        try await store.firstPayload(of: id, uti: "public.utf8-plain-text")?.data.count ?? 0
+    }
+
+    print(
+        "payload read benchmark — "
+            + "full: \(String(format: "%.2f", full.medianMs)) ms (\(full.bytes) B), "
+            + "rich-filtered: \(String(format: "%.2f", rich.medianMs)) ms (\(rich.bytes) B), "
+            + "plain-filtered: \(String(format: "%.2f", plain.medianMs)) ms (\(plain.bytes) B)"
+    )
+
+    #expect(full.bytes == tiffBlob.count + pngBlob.count + htmlBlob.count + plainData.count)
+    #expect(rich.bytes == htmlBlob.count)
+    #expect(plain.bytes == plainData.count)
+    #expect(rich.bytes < full.bytes)
+    #expect(plain.bytes < full.bytes)
+}
+
 /// ~180 common English and Turkish words, the sort of thing that lands on a developer's
 /// clipboard. Enough variety that a three-character prefix matches a realistic fraction.
 private let benchmarkVocabulary: [String] = """

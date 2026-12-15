@@ -277,3 +277,95 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     let contents = Set(try await store.recent().compactMap(\.content))
     #expect(contents == ["old", "pinned recent"])
 }
+
+@Test func filteredPayloadPreservesPositionOrder() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let html = Data("<p>hello</p>".utf8)
+    let plain = Data("hello".utf8)
+    let rtf = Data("{\\rtf1 hello}".utf8)
+    let png = Data("fake-png".utf8)
+    let id = try await store.insert(
+        ClipCapture(
+            kind: .richtext,
+            content: "hello",
+            representations: [
+                .init(uti: "public.html", data: html),
+                .init(uti: "public.utf8-plain-text", data: plain),
+                .init(uti: "public.rtf", data: rtf),
+                .init(uti: "public.png", data: png),
+            ]
+        )
+    )
+
+    let rich = try await store.payload(of: id, utis: ["public.rtf", "public.html"])
+    #expect(rich.map(\.uti) == ["public.html", "public.rtf"])
+    #expect(rich.map(\.data) == [html, rtf])
+
+    #expect(try await store.payload(of: id, utis: []).isEmpty)
+    #expect(try await store.payload(of: id, utis: ["public.jpeg"]).isEmpty)
+
+    let firstRich = try await store.firstPayload(of: id, utis: ["public.rtf", "public.html"])
+    #expect(firstRich?.uti == "public.html")
+    #expect(firstRich?.data == html)
+    #expect(try await store.firstPayload(of: id, utis: []) == nil)
+
+    let single = try await store.firstPayload(of: id, uti: "public.rtf")
+    #expect(single?.uti == "public.rtf")
+    #expect(single?.data == rtf)
+    #expect(try await store.firstPayload(of: id, uti: "public.jpeg") == nil)
+
+    // Full payload remains unchanged and preserves every representation in stored order.
+    let full = try await store.payload(of: id)
+    #expect(full.map(\.uti) == ["public.html", "public.utf8-plain-text", "public.rtf", "public.png"])
+}
+
+@Test func filteredPayloadSkipsUnrelatedDiskBlobs() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let tiffBlob = Data(repeating: 0xAA, count: ClipContent.inlineThreshold + 4096)
+    let pngBlob = Data(repeating: 0xBB, count: ClipContent.inlineThreshold + 1024)
+    let plain = Data("caption".utf8)
+
+    let id = try await store.insert(
+        ClipCapture(
+            kind: .image,
+            content: "caption",
+            representations: [
+                .init(uti: "public.tiff", data: tiffBlob),
+                .init(uti: "public.png", data: pngBlob),
+                .init(uti: "public.utf8-plain-text", data: plain),
+            ]
+        )
+    )
+
+    // Delete the unrelated TIFF blob on disk to prove filtered reads never touch it.
+    let contents = try await store.contents(of: id)
+    let tiffBlobName = try #require(contents.first(where: { $0.uti == "public.tiff" })?.blobPath)
+    try FileManager.default.removeItem(
+        at: folder.appendingPathComponent("Blobs").appendingPathComponent(tiffBlobName)
+    )
+
+    var fullPayloadFailed = false
+    do {
+        _ = try await store.payload(of: id)
+    } catch {
+        fullPayloadFailed = true
+    }
+    #expect(fullPayloadFailed)
+
+    let plainMulti = try await store.payload(of: id, utis: ["public.utf8-plain-text"])
+    #expect(plainMulti.count == 1)
+    #expect(plainMulti[0].uti == "public.utf8-plain-text")
+    #expect(plainMulti[0].data == plain)
+
+    let plainSingle = try await store.firstPayload(of: id, uti: "public.utf8-plain-text")
+    #expect(plainSingle?.uti == "public.utf8-plain-text")
+    #expect(plainSingle?.data == plain)
+
+    let pngOnly = try await store.firstPayload(of: id, utis: ["public.png", "public.jpeg"])
+    #expect(pngOnly?.uti == "public.png")
+    #expect(pngOnly?.data == pngBlob)
+}
