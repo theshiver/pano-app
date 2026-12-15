@@ -73,3 +73,50 @@ private func clip(_ text: String, kind: Clip.Kind = .text, app: String? = nil) -
     #expect(pinned.count == 1)
     #expect(pinned[0].content == "keep me")
 }
+
+@Test func parsesCaseInsensitiveFiltersAndQuotedAppNames() {
+    let doubleQuoted = SearchQuery(parsing: "APP:\"Visual Studio Code\" TYPE:CODE PINNED: <1H >7D MixedCase")
+    #expect(doubleQuoted.app == "Visual Studio Code")
+    #expect(doubleQuoted.kind == .code)
+    #expect(doubleQuoted.pinnedOnly)
+    #expect(doubleQuoted.newerThan == 3_600.0)
+    #expect(doubleQuoted.olderThan == 7 * 86_400.0)
+    #expect(doubleQuoted.terms == "MixedCase")
+    #expect(doubleQuoted.hasFilters)
+
+    let singleQuoted = SearchQuery(parsing: "app:'Visual Studio Code' PINNED:TRUE >30M don't")
+    #expect(singleQuoted.app == "Visual Studio Code")
+    #expect(singleQuoted.pinnedOnly)
+    #expect(singleQuoted.olderThan == 30 * 60.0)
+    #expect(singleQuoted.terms == "don't")
+
+    let contractionBeforeFilter = SearchQuery(parsing: "don't app:Safari")
+    #expect(contractionBeforeFilter.app == "Safari")
+    #expect(contractionBeforeFilter.terms == "don't")
+}
+
+@Test func filtersByQuotedMultiWordAppName() async throws {
+    let (s, folder) = try store()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    try await s.insert(clip("let x = 1", kind: .code, app: "Visual Studio Code"))
+    try await s.insert(clip("let y = 2", kind: .code, app: "Xcode"))
+
+    let hits = try await s.search("APP:\"Visual Studio Code\" TYPE:CODE")
+    #expect(hits.count == 1)
+    #expect(hits[0].sourceName == "Visual Studio Code")
+}
+
+@Test func filtersByAgeUsingLastSeenAtAfterRecopy() async throws {
+    let (s, folder) = try store()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let now = Date()
+    let tenDaysAgo = now.addingTimeInterval(-10 * 86_400)
+
+    try await s.insert(clip("stale only"), now: tenDaysAgo)
+    try await s.insert(clip("recopied clip"), now: tenDaysAgo)
+    // Re-copying bumps last_seen_at to `now` while created_at stays 10 days ago.
+    try await s.insert(clip("recopied clip"), now: now)
+
+    #expect(try await s.search("<1H", now: now).map(\.content) == ["recopied clip"])
+    #expect(try await s.search(">7D", now: now).map(\.content) == ["stale only"])
+}

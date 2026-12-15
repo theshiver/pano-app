@@ -187,7 +187,7 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     // Shrink "other" retention to 1 day, then insert something copied 2 days ago → already expired.
     var rules = RetentionRules()
     rules.other = 24 * 60 * 60
-    await store.setRetention(rules)
+    try await store.setRetention(rules)
     let twoDaysAgo = Date(timeIntervalSinceNow: -2 * 24 * 60 * 60)
     try await store.insert(text("stale under new rule"), now: twoDaysAgo)
     #expect(try await store.sweepExpired() == 1)
@@ -276,4 +276,155 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     #expect(deleted == 1)
     let contents = Set(try await store.recent().compactMap(\.content))
     #expect(contents == ["old", "pinned recent"])
+}
+
+@Test func ftsSearchRanksPinnedAndRecopiedClipsAbove205NewerMatches() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let base = Date(timeIntervalSince1970: 1_700_000_000)
+    let pinnedId = try await store.insert(text("func pinnedOriginal()"), now: base)
+    try await store.setPinned(true, id: pinnedId)
+
+    let recopiedId = try await store.insert(text("func recopiedOriginal()"), now: base.addingTimeInterval(1))
+
+    var newer: [ClipCapture] = []
+    newer.reserveCapacity(205)
+    for i in 1...205 {
+        newer.append(text("func newerSnippet\(i)()"))
+    }
+    try await store.insertAll(newer, now: base.addingTimeInterval(100))
+
+    // Re-copy rowid 2 after the 205 newer clips so its last_seen_at is newest.
+    let bumpedId = try await store.insert(text("func recopiedOriginal()"), now: base.addingTimeInterval(200))
+    #expect(bumpedId == recopiedId)
+
+    let hits = try await store.search("func", limit: 200)
+    #expect(hits.count == 200)
+    #expect(hits[0].id == pinnedId)
+    #expect(hits[1].id == recopiedId)
+}
+
+@Test func broadFtsSearchRanksPinnedAndRecopiedClipsFirst() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let base = Date(timeIntervalSince1970: 1_700_000_000)
+    let pinnedId = try await store.insert(text("func broadPinned()"), now: base)
+    try await store.setPinned(true, id: pinnedId)
+
+    let recopiedId = try await store.insert(text("func broadRecopied()"), now: base.addingTimeInterval(1))
+
+    var newer: [ClipCapture] = []
+    newer.reserveCapacity(2_050)
+    for i in 1...2_050 {
+        newer.append(text("func broadItem\(i)()"))
+    }
+    try await store.insertAll(newer, now: base.addingTimeInterval(100))
+    try await store.insert(text("func broadRecopied()"), now: base.addingTimeInterval(200))
+
+    let hits = try await store.search("func", limit: 200)
+    #expect(hits.count == 200)
+    #expect(hits[0].id == pinnedId)
+    #expect(hits[1].id == recopiedId)
+}
+
+@Test func symbolQueriesUseEscapedLikeFallbackWithoutDroppingFilter() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let codeArrow = ClipCapture(
+        kind: .code,
+        content: "func map() -> Int",
+        representations: [.init(uti: "public.utf8-plain-text", data: Data("func map() -> Int".utf8))]
+    )
+    let codePlain = ClipCapture(
+        kind: .code,
+        content: "let value = 42",
+        representations: [.init(uti: "public.utf8-plain-text", data: Data("let value = 42".utf8))]
+    )
+    let textArrow = text("step 1 -> step 2")
+    let tripleEquals = text("if a === b")
+    let wildcards = text("literal %_\\ pattern")
+    let decoy = text("literal X_\\ pattern")
+
+    try await store.insert(codeArrow)
+    try await store.insert(codePlain)
+    try await store.insert(textArrow)
+    try await store.insert(tripleEquals)
+    try await store.insert(wildcards)
+    try await store.insert(decoy)
+
+    let arrowHits = Set(try await store.search("->").compactMap(\.content))
+    #expect(arrowHits == ["func map() -> Int", "step 1 -> step 2"])
+
+    let equalsHits = try await store.search("===").compactMap(\.content)
+    #expect(equalsHits == ["if a === b"])
+
+    let filteredArrowHits = try await store.search("type:code ->").compactMap(\.content)
+    #expect(filteredArrowHits == ["func map() -> Int"])
+
+    let wildcardHits = try await store.search("%_\\").compactMap(\.content)
+    #expect(wildcardHits == ["literal %_\\ pattern"])
+}
+
+@Test func shorteningRetentionImmediatelyExpiresExistingClips() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date()
+    let threeDaysAgo = now.addingTimeInterval(-3 * 86_400)
+    let twoHoursAgo = now.addingTimeInterval(-2 * 3_600)
+
+    try await store.insert(text("three day text"), now: threeDaysAgo)
+    let pinnedId = try await store.insert(text("pinned three day text"), now: threeDaysAgo)
+    try await store.setPinned(true, id: pinnedId)
+
+    let boardClipId = try await store.insert(text("board three day text"), now: threeDaysAgo)
+    let boardId = try await store.createPinboard(name: "Keep", colour: "#2A6DF0", icon: nil)
+    try await store.addToPinboard(clipId: boardClipId, pinboardId: boardId)
+
+    let imageCapture = ClipCapture(
+        kind: .image,
+        content: nil,
+        representations: [.init(uti: "public.png", data: Data("png".utf8))]
+    )
+    try await store.insert(imageCapture, now: threeDaysAgo)
+
+    var secretCapture = text("sk-shortened-secret")
+    secretCapture.sensitivity = .secret
+    try await store.insert(secretCapture, now: twoHoursAgo)
+
+    // With default 30d text / 7d image retention, only the 2h secret is expired.
+    #expect(try await store.sweepExpired(now: now) == 1)
+
+    // Shorten text and image retention to 1 day; existing 3-day unpinned clips should expire immediately.
+    var tighter = RetentionRules()
+    tighter.other = 86_400
+    tighter.image = 86_400
+    try await store.setRetention(tighter)
+
+    #expect(try await store.sweepExpired(now: now) == 2)
+    let remaining = Set(try await store.recent().compactMap(\.content))
+    #expect(remaining == ["pinned three day text", "board three day text"])
+}
+
+@Test func recopyingClipExtendsExpiresAt() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date()
+    let twentyNineDaysAgo = now.addingTimeInterval(-29 * 86_400)
+    let fiveDaysLater = now.addingTimeInterval(5 * 86_400)
+
+    // Inserted 29 days ago (30-day default retention -> expires in 1 day).
+    try await store.insert(text("still useful"), now: twentyNineDaysAgo)
+    try await store.insert(text("forgotten"), now: twentyNineDaysAgo)
+
+    // Re-copy "still useful" today so its expires_at extends to now + 30 days.
+    try await store.insert(text("still useful"), now: now)
+
+    #expect(try await store.sweepExpired(now: fiveDaysLater) == 1)
+    let remaining = try await store.recent().compactMap(\.content)
+    #expect(remaining == ["still useful"])
 }

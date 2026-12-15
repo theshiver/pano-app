@@ -106,7 +106,7 @@ final class SettingsController {
                 onRevealAppInFinder: onRevealAppInFinder,
                 onRetentionChanged: { [store, prefs, onRetentionChanged] in
                     Task {
-                        await store.setRetention(prefs.retentionRules)
+                        try? await store.setRetention(prefs.retentionRules)
                         _ = try? await store.sweepExpired()
                         await MainActor.run { onRetentionChanged() }
                     }

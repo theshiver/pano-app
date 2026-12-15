@@ -26,12 +26,13 @@ public struct SearchQuery: Equatable, Sendable {
 
     public init(parsing raw: String) {
         var termWords: [String] = []
-        for token in raw.split(whereSeparator: \.isWhitespace).map(String.init) {
+        for token in Self.tokenize(raw) {
+            let lowered = token.lowercased()
             if let value = Self.value(token, prefix: "app:") {
                 app = value
             } else if let value = Self.value(token, prefix: "type:"), let k = Self.kind(value) {
                 kind = k
-            } else if token == "pinned:" || token == "pinned:true" {
+            } else if lowered == "pinned:" || lowered == "pinned:true" {
                 pinnedOnly = true
             } else if token.hasPrefix(">"), let age = Self.age(token.dropFirst()) {
                 olderThan = age
@@ -44,9 +45,48 @@ public struct SearchQuery: Equatable, Sendable {
         terms = termWords.joined(separator: " ")
     }
 
+    private static func tokenize(_ raw: String) -> [String] {
+        var tokens: [String] = []
+        var current = ""
+        var quote: Character?
+
+        for ch in raw {
+            if let active = quote {
+                current.append(ch)
+                if ch == active {
+                    quote = nil
+                }
+            } else if ch.isWhitespace {
+                if !current.isEmpty {
+                    tokens.append(current)
+                    current.removeAll(keepingCapacity: true)
+                }
+            } else {
+                let canOpenQuote = current.isEmpty || current.last == ":"
+                current.append(ch)
+                if canOpenQuote, ch == "\"" || ch == "'" {
+                    quote = ch
+                }
+            }
+        }
+        if !current.isEmpty {
+            tokens.append(current)
+        }
+        return tokens
+    }
+
     private static func value(_ token: String, prefix: String) -> String? {
-        guard token.hasPrefix(prefix) else { return nil }
-        let v = String(token.dropFirst(prefix.count))
+        guard token.count >= prefix.count,
+            token.prefix(prefix.count).lowercased() == prefix
+        else { return nil }
+        var v = String(token.dropFirst(prefix.count))
+        if let first = v.first, first == "\"" || first == "'" {
+            if v.count >= 2, v.last == first {
+                v = String(v.dropFirst().dropLast())
+            } else {
+                v = String(v.dropFirst())
+            }
+        }
         return v.isEmpty ? nil : v
     }
 
@@ -66,7 +106,7 @@ public struct SearchQuery: Equatable, Sendable {
     /// "7d", "2h", "30m" → seconds. Unknown units return nil.
     private static func age(_ text: Substring) -> TimeInterval? {
         guard let unit = text.last, let number = Double(text.dropLast()) else { return nil }
-        switch unit {
+        switch unit.lowercased() {
         case "d": return number * 86_400
         case "h": return number * 3_600
         case "m": return number * 60

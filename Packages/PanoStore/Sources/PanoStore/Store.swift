@@ -43,9 +43,10 @@ public actor Store {
     private func insertOne(_ capture: ClipCapture, now: Date, db: Database) throws -> Int64 {
         let hash = Self.canonicalHash(capture)
         if let existing = try Clip.filter(Clip.Columns.contentHash == hash).fetchOne(db), let id = existing.id {
+            let expiresAt = retention.expiry(for: capture, from: now)
             try db.execute(
-                sql: "UPDATE clip SET copy_count = copy_count + 1, last_seen_at = ? WHERE id = ?",
-                arguments: [now, id]
+                sql: "UPDATE clip SET copy_count = copy_count + 1, last_seen_at = ?, expires_at = ? WHERE id = ?",
+                arguments: [now, expiresAt, id]
             )
             return id
         }
@@ -136,20 +137,70 @@ public actor Store {
         return try filtered(query, terms: trimmedTerms, limit: limit, now: now)
     }
 
+    private static let broadFTSThreshold = 2_000
+
+    private enum TextMatch {
+        case fts(FTS5Pattern)
+        case like(String)
+    }
+
+    private static func textMatch(for terms: String) -> TextMatch? {
+        guard !terms.isEmpty else { return nil }
+        if let pattern = FTS5Pattern(matchingAllPrefixesIn: terms) {
+            return .fts(pattern)
+        }
+        return .like("%\(escapeLike(terms))%")
+    }
+
+    private static func escapeLike(_ value: String) -> String {
+        value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%")
+            .replacingOccurrences(of: "_", with: "\\_")
+    }
+
     private func ftsOnly(_ terms: String, limit: Int) throws -> [ClipListItem] {
-        guard let pattern = FTS5Pattern(matchingAllPrefixesIn: terms) else { return [] }
-        return try dbQueue.read { db in
-            try ClipListItem.fetchAll(
-                db,
-                sql: """
-                    SELECT \(ClipListItem.columns) FROM clip
-                    WHERE clip.id IN (
-                        SELECT rowid FROM clip_fts WHERE clip_fts MATCH ? ORDER BY rowid DESC LIMIT ?
-                    )
-                    ORDER BY clip.is_pinned DESC, clip.last_seen_at DESC
-                    """,
-                arguments: [pattern, limit]
-            )
+        guard let match = Self.textMatch(for: terms) else { return [] }
+        switch match {
+        case .fts(let pattern):
+            return try dbQueue.read { db in
+                let isBroad =
+                    try Int.fetchOne(
+                        db,
+                        sql: "SELECT 1 FROM clip_fts WHERE clip_fts MATCH ? LIMIT 1 OFFSET ?",
+                        arguments: [pattern, Self.broadFTSThreshold]
+                    ) != nil
+                let sql =
+                    if isBroad {
+                        """
+                        SELECT \(ClipListItem.columns) FROM clip INDEXED BY idx_clip_pinned_last_seen
+                        WHERE clip.id IN (SELECT rowid FROM clip_fts WHERE clip_fts MATCH ?)
+                        ORDER BY clip.is_pinned DESC, clip.last_seen_at DESC
+                        LIMIT ?
+                        """
+                    } else {
+                        """
+                        SELECT \(ClipListItem.columns) FROM clip
+                        WHERE clip.id IN (SELECT rowid FROM clip_fts WHERE clip_fts MATCH ?)
+                        ORDER BY clip.is_pinned DESC, clip.last_seen_at DESC
+                        LIMIT ?
+                        """
+                    }
+                return try ClipListItem.fetchAll(db, sql: sql, arguments: [pattern, limit])
+            }
+        case .like(let likePattern):
+            return try dbQueue.read { db in
+                try ClipListItem.fetchAll(
+                    db,
+                    sql: """
+                        SELECT \(ClipListItem.columns) FROM clip
+                        WHERE (clip.content LIKE ? ESCAPE '\\' OR clip.ocr_text LIKE ? ESCAPE '\\')
+                        ORDER BY clip.is_pinned DESC, clip.last_seen_at DESC
+                        LIMIT ?
+                        """,
+                    arguments: [likePattern, likePattern, limit]
+                )
+            }
         }
     }
 
@@ -157,9 +208,16 @@ public actor Store {
         var wheres: [String] = []
         var args: [DatabaseValueConvertible] = []
 
-        if !terms.isEmpty, let pattern = FTS5Pattern(matchingAllPrefixesIn: terms) {
-            wheres.append("clip.id IN (SELECT rowid FROM clip_fts WHERE clip_fts MATCH ?)")
-            args.append(pattern)
+        if let match = Self.textMatch(for: terms) {
+            switch match {
+            case .fts(let pattern):
+                wheres.append("clip.id IN (SELECT rowid FROM clip_fts WHERE clip_fts MATCH ?)")
+                args.append(pattern)
+            case .like(let likePattern):
+                wheres.append("(clip.content LIKE ? ESCAPE '\\' OR clip.ocr_text LIKE ? ESCAPE '\\')")
+                args.append(likePattern)
+                args.append(likePattern)
+            }
         }
         if let app = query.app {
             wheres.append("(clip.source_bundle_id LIKE ? OR clip.source_name LIKE ?)")
@@ -178,11 +236,11 @@ public actor Store {
             args.append(pinboardId)
         }
         if let olderThan = query.olderThan {
-            wheres.append("clip.created_at < ?")
+            wheres.append("clip.last_seen_at < ?")
             args.append(now.addingTimeInterval(-olderThan))
         }
         if let newerThan = query.newerThan {
-            wheres.append("clip.created_at > ?")
+            wheres.append("clip.last_seen_at > ?")
             args.append(now.addingTimeInterval(-newerThan))
         }
 
@@ -240,10 +298,42 @@ public actor Store {
         return total
     }
 
-    /// Updates the retention windows applied to future inserts. Existing `expires_at` values are
-    /// left as they are; a rule change takes effect from the next copy, which is enough for v1.
-    public func setRetention(_ rules: RetentionRules) {
+    /// Updates the retention windows and recalculates `expires_at` for existing clips from their
+    /// `last_seen_at` timestamp (docs/03-data-model.md).
+    public func setRetention(_ rules: RetentionRules) throws {
         retention = rules
+        let secretMod = Self.sqliteSecondsModifier(rules.secret)
+        let imageMod = Self.sqliteSecondsModifier(rules.image)
+        let otherMod = Self.sqliteSecondsModifier(rules.other)
+        try dbQueue.write { db in
+            try db.execute(
+                sql: """
+                    UPDATE clip
+                    SET expires_at = CASE
+                        WHEN sensitivity != 'none' THEN
+                            CASE WHEN typeof(last_seen_at) = 'text'
+                                THEN strftime('%Y-%m-%d %H:%M:%f', last_seen_at, ?)
+                                ELSE last_seen_at + ?
+                            END
+                        WHEN kind = 'image' THEN
+                            CASE WHEN typeof(last_seen_at) = 'text'
+                                THEN strftime('%Y-%m-%d %H:%M:%f', last_seen_at, ?)
+                                ELSE last_seen_at + ?
+                            END
+                        ELSE
+                            CASE WHEN typeof(last_seen_at) = 'text'
+                                THEN strftime('%Y-%m-%d %H:%M:%f', last_seen_at, ?)
+                                ELSE last_seen_at + ?
+                            END
+                    END
+                    """,
+                arguments: [secretMod, rules.secret, imageMod, rules.image, otherMod, rules.other]
+            )
+        }
+    }
+
+    private static func sqliteSecondsModifier(_ seconds: TimeInterval) -> String {
+        "\(seconds) seconds"
     }
 
     // MARK: Mutations

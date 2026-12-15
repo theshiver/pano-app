@@ -28,9 +28,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let prefs = Preferences()
+        self.prefs = prefs
+
         let store: Store
         do {
-            store = try Store(folder: Self.storeFolder())
+            store = try Store(folder: Self.storeFolder(), retention: prefs.retentionRules)
         } catch {
             NSLog("Pano: failed to open store: \(error)")
             return
@@ -40,10 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if ProcessInfo.processInfo.environment["PANO_SEED"] == "1" { Task { try? await DemoSeed.run(store) } }
         #endif
 
-        let prefs = Preferences()
-        self.prefs = prefs
         Task {
-            await store.setRetention(prefs.retentionRules)
             _ = try? await store.sweepExpired()
         }
         startRetentionSweepLoop(store: store)
