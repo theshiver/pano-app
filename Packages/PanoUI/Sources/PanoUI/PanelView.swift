@@ -5,7 +5,6 @@ import SwiftUI
 public struct PanelView: View {
     @State private var model: PanelModel
     @FocusState private var searchFocused: Bool
-    @State private var lastClick: (id: Int64, at: Date)?
     @Environment(\.colorScheme) private var scheme
 
     public init(model: PanelModel) {
@@ -25,7 +24,7 @@ public struct PanelView: View {
                             quickFilterStrip
                             Divider()
                         }
-                        list
+                        ClipListView(model: model)
                     }
                     .frame(width: Theme.listWidth)
                     Divider()
@@ -183,18 +182,6 @@ public struct PanelView: View {
         .frame(height: Theme.searchHeight)
     }
 
-    private func click(_ id: Int64) {
-        let now = Date()
-        if let last = lastClick, last.id == id, now.timeIntervalSince(last.at) < NSEvent.doubleClickInterval {
-            lastClick = nil
-            model.select(id)
-            model.pasteSelected()
-            return
-        }
-        lastClick = (id, now)
-        model.select(id)
-    }
-
     @ViewBuilder private var ghostCompletion: some View {
         if let completion = model.completion {
             (Text(model.query).foregroundColor(.clear) + Text(completion).foregroundColor(Theme.secondary(scheme)))
@@ -203,82 +190,5 @@ public struct PanelView: View {
                 .allowsHitTesting(false)
                 .accessibilityLabel("Suggestion: \(model.query)\(completion). Press Tab to accept.")
         }
-    }
-
-    private var list: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                if model.items.isEmpty {
-                    emptyState
-                }
-                LazyVStack(spacing: 2) {
-                    ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                        ClipRow(
-                            item: item,
-                            model: model,
-                            isSelected: item.id == model.selectedId,
-                            quickRank: model.commandHeld && index < 9 ? index + 1 : nil,
-                            showLanguage: model.highlightCode
-                        )
-                        .id(item.id)
-                        .draggable(ClipDrag(item))
-                        .onTapGesture { click(item.id) }
-                        .contextMenu { rowContextMenu(for: item) }
-                        .pointer()
-                    }
-                }
-                .padding(6)
-            }
-            .onChange(of: model.selectedId) { _, new in
-                if let new { proxy.scrollTo(new, anchor: .center) }
-            }
-        }
-    }
-
-    @ViewBuilder private func rowContextMenu(for item: ClipListItem) -> some View {
-        let verb = model.autoPasteActive ? "Paste" : "Copy"
-        Button(verb) { model.copyItem(item.id, plainText: false) }
-        Button("\(verb) as Plain Text") { model.copyItem(item.id, plainText: true) }
-        Divider()
-        Button(item.isPinned ? "Unpin" : "Pin") { model.togglePin(item.id) }
-        if !model.pinboards.isEmpty {
-            Menu("Add to Pinboard") {
-                ForEach(model.pinboards) { board in
-                    Button(board.name) { model.addClip(item.id, toPinboard: board.id) }
-                }
-            }
-        }
-        Divider()
-        Button("Delete", role: .destructive) { model.deleteItem(item.id) }
-    }
-
-    @ViewBuilder private var emptyState: some View {
-        let searching =
-            !model.query.trimmingCharacters(in: .whitespaces).isEmpty || model.selectedAppId != nil
-        let board = model.pinboards.first { $0.id == model.selectedPinboardId }
-        VStack(spacing: 6) {
-            Image(
-                systemName: board != nil ? (board?.icon ?? "pin") : searching ? "magnifyingglass" : "doc.on.clipboard"
-            )
-            .font(.system(size: 22))
-            .foregroundStyle(Theme.secondary(scheme))
-            Text(board.map { "Nothing on “\($0.name)” yet" } ?? (searching ? "No results" : "No clipboard history yet"))
-                .font(Theme.rowContent)
-                .foregroundStyle(Theme.secondary(scheme))
-            if board != nil {
-                Text(
-                    "Drag a clip here, or press ⌘⇧\(model.pinboards.firstIndex { $0.id == board?.id }.map { $0 + 1 } ?? 1)."
-                )
-                .font(Theme.rowMeta)
-                .foregroundStyle(Theme.secondary(scheme))
-            } else if !searching {
-                Text("Copy something and it appears here.")
-                    .font(Theme.rowMeta)
-                    .foregroundStyle(Theme.secondary(scheme))
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 60)
-        .accessibilityElement(children: .combine)
     }
 }

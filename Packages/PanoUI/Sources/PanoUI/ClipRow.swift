@@ -3,28 +3,52 @@ import PanoStore
 import PanoTransforms
 import SwiftUI
 
-struct ClipRow: View {
+struct ClipRow: View, Equatable {
     let item: ClipListItem
-    let model: PanelModel
     let isSelected: Bool
-    var quickRank: Int? = nil
-    var showLanguage = true
+    let quickRank: Int?
+    let showLanguage: Bool
+    let loadThumbnail: @MainActor @Sendable (Int64) async -> NSImage?
     @Environment(\.colorScheme) private var scheme
     @State private var hovered = false
     @State private var thumbnail: NSImage?
 
+    init(
+        item: ClipListItem,
+        isSelected: Bool,
+        quickRank: Int? = nil,
+        showLanguage: Bool = true,
+        loadThumbnail: @escaping @MainActor @Sendable (Int64) async -> NSImage? = { _ in nil }
+    ) {
+        self.item = item
+        self.isSelected = isSelected
+        self.quickRank = quickRank
+        self.showLanguage = showLanguage
+        self.loadThumbnail = loadThumbnail
+    }
+
+    nonisolated static func == (lhs: ClipRow, rhs: ClipRow) -> Bool {
+        lhs.item == rhs.item
+            && lhs.isSelected == rhs.isSelected
+            && lhs.quickRank == rhs.quickRank
+            && lhs.showLanguage == rhs.showLanguage
+    }
+
     var body: some View {
+        let preview = firstLine
+        let meta = metadata
+
         HStack(spacing: 8) {
             kindBadge
                 .frame(width: Theme.dotSize, height: Theme.dotSize)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.isMasked ? "••••••••" : firstLine)
+                Text(item.isMasked ? "••••••••" : preview)
                     .font(Theme.rowContent)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Text(metadata)
+                Text(meta)
                     .font(Theme.rowMeta)
                     .foregroundStyle(Theme.secondary(scheme))
                     .lineLimit(1)
@@ -60,10 +84,10 @@ struct ClipRow: View {
                 thumbnail = cached
                 return
             }
-            thumbnail = await model.thumbnail(for: item.id)
+            thumbnail = await loadThumbnail(item.id)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityText)
+        .accessibilityLabel(accessibilityText(preview: preview, metadata: meta))
     }
 
     private var rowFill: Color {
@@ -76,9 +100,9 @@ struct ClipRow: View {
         return .clear
     }
 
-    private var firstLine: String {
+    var firstLine: String {
         guard let content = item.content, !content.isEmpty else { return placeholder }
-        return String(content.prefix { $0 != "\n" }.prefix(200))
+        return String(content.prefix(200).prefix { $0 != "\n" })
     }
 
     private var placeholder: String {
@@ -89,7 +113,7 @@ struct ClipRow: View {
         }
     }
 
-    private var metadata: String {
+    var metadata: String {
         var parts: [String] = []
         if item.isMasked { parts.append("not stored") }
         if showLanguage, item.kind == .code, let language = PreviewCache.shared.language(for: item) {
@@ -101,8 +125,12 @@ struct ClipRow: View {
         return parts.joined(separator: " · ")
     }
 
-    private var accessibilityText: String {
-        "\(item.kind.rawValue), \(item.isMasked ? "hidden" : (item.content ?? placeholder)), \(metadata)"
+    var accessibilityText: String {
+        accessibilityText(preview: firstLine, metadata: metadata)
+    }
+
+    func accessibilityText(preview: String, metadata: String) -> String {
+        "\(item.kind.rawValue), \(item.isMasked ? "hidden" : preview), \(metadata)"
     }
 
     @ViewBuilder private var kindBadge: some View {

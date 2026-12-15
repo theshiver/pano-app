@@ -4,7 +4,7 @@ import GRDB
 /// The columns the panel's row actually renders. The list and search queries fetch only these,
 /// never `SELECT *` (docs/03-data-model.md): the full `Clip` and its representations are loaded
 /// on demand when an item is selected.
-public struct ClipListItem: Codable, Sendable, Identifiable, FetchableRecord {
+public struct ClipListItem: Codable, Sendable, Identifiable, Equatable, FetchableRecord {
     public var id: Int64
     public var kind: Clip.Kind
     public var content: String?
