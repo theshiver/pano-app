@@ -29,4 +29,21 @@ public enum PasteboardUTIs {
     static let tiff = "public.tiff"
     static let rtf = "public.rtf"
     static let html = "public.html"
+
+    /// Returns the whitelisted UTIs to store in input order, or `nil` when any marker type is
+    /// present. Drops TIFF when PNG is also present and deduplicates keeping the first occurrence.
+    static func filteredUTIs(from types: [String]) -> [String]? {
+        let present = Set(types)
+        if !present.isDisjoint(with: markers) { return nil }
+        let hasPNG = present.contains(png)
+
+        var result: [String] = []
+        var seen = Set<String>()
+        for uti in types {
+            guard whitelist.contains(uti), seen.insert(uti).inserted else { continue }
+            if uti == tiff && hasPNG { continue }
+            result.append(uti)
+        }
+        return result
+    }
 }
