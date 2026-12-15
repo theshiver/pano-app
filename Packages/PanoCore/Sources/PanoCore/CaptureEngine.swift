@@ -54,7 +54,7 @@ public actor CaptureEngine {
     /// resumed. Resuming does not back-fill what was copied while paused.
     public func setPaused(_ value: Bool) {
         paused = value
-        if value { lastChangeCount = NSPasteboard.general.changeCount }
+        lastChangeCount = NSPasteboard.general.changeCount
     }
 
     /// OCR runs only when enabled (Settings; off by default because the first Vision request is
