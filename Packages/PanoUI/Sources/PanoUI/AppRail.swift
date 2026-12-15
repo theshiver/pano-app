@@ -27,12 +27,48 @@ struct AppRail: View {
                             .resizable()
                             .frame(width: 30, height: 30)
                     }
+                    .contextMenu { appContextMenu(for: app) }
                 }
                 PinboardRail(model: model)
             }
             .padding(.vertical, 10)
             .frame(width: Theme.railWidth)
         }
+    }
+
+    @ViewBuilder
+    private func appContextMenu(for app: SourceApp) -> some View {
+        let appName = app.name ?? app.bundleId
+        Button {
+            model.excludeApp(bundleId: app.bundleId, displayName: appName, kinds: nil, clearUnpinned: false)
+        } label: {
+            Text(String(localized: "Exclude \(appName)", bundle: .module))
+        }
+        .accessibilityLabel(String(localized: "Exclude \(appName)", bundle: .module))
+
+        Menu {
+            ForEach(Clip.Kind.allCases, id: \.self) { kind in
+                let kindLabel = ExclusionFormatting.pluralLabel(for: kind)
+                Button {
+                    model.excludeApp(bundleId: app.bundleId, displayName: appName, kinds: [kind], clearUnpinned: false)
+                } label: {
+                    Text(kindLabel)
+                }
+                .accessibilityLabel(String(localized: "Exclude only \(kindLabel) from \(appName)", bundle: .module))
+            }
+        } label: {
+            Text(String(localized: "Exclude Only Type…", bundle: .module))
+        }
+        .accessibilityLabel(String(localized: "Exclude only a specific clip type from \(appName)", bundle: .module))
+
+        Divider()
+
+        Button(role: .destructive) {
+            model.excludeApp(bundleId: app.bundleId, displayName: appName, kinds: nil, clearUnpinned: true)
+        } label: {
+            Text(String(localized: "Exclude & Clear Unpinned Clips", bundle: .module))
+        }
+        .accessibilityLabel(String(localized: "Exclude \(appName) and clear its unpinned clips", bundle: .module))
     }
 
     private func railButton<Icon: View>(

@@ -87,4 +87,43 @@ struct CaptureEngineTests {
         #expect(await engine.tick() == nil)
         #expect(try await store.count() == 0)
     }
+
+    @Test func kindSpecificExclusionDropsMatchingKindAndRecordsOtherKinds() async throws {
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("pano-kind-excl-\(UUID().uuidString)", isDirectory: true)
+        let store = try Store(folder: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let frontmost = await MainActor.run { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
+        guard let frontmost else { return }  // headless CI may have no frontmost app; skip
+
+        let engine = CaptureEngine(store: store, exclusionRules: [frontmost: [.image]])
+        let pb = NSPasteboard.general
+        let saved = pb.string(forType: .string)
+        defer {
+            if let saved {
+                pb.clearContents()
+                pb.setString(saved, forType: .string)
+            }
+        }
+
+        // Image from frontmost is excluded.
+        pb.clearContents()
+        pb.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
+        #expect(await engine.tick() == nil)
+        #expect(try await store.count() == 0)
+
+        // Plain text from the same bundle ID is still recorded.
+        pb.clearContents()
+        pb.setString("allowed plain text", forType: .string)
+        #expect(await engine.tick() != nil)
+        #expect(try await store.count() == 1)
+
+        // Switching the rule to full exclusion skips text as well.
+        await engine.setExclusionRules([frontmost: nil])
+        pb.clearContents()
+        pb.setString("now fully excluded", forType: .string)
+        #expect(await engine.tick() == nil)
+        #expect(try await store.count() == 1)
+    }
 }

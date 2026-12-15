@@ -330,6 +330,34 @@ public actor Store {
         return deleted
     }
 
+    /// Deletes all unpinned clips from a specific source app (leaving pinned clips and anything on a
+    /// pinboard) and unlinks their orphaned blob files. Returns the number of clips removed.
+    @discardableResult
+    public func deleteUnpinnedClips(fromBundleId bundleId: String) throws -> Int {
+        let (deleted, blobs) = try dbQueue.write { db -> (Int, [String]) in
+            let ids = try Int64.fetchAll(
+                db,
+                sql: """
+                    SELECT id FROM clip WHERE source_bundle_id = ? AND is_pinned = 0
+                    AND id NOT IN (SELECT clip_id FROM pinboard_clip)
+                    """,
+                arguments: [bundleId]
+            )
+            guard !ids.isEmpty else { return (0, []) }
+            let list = ids.map { "\($0)" }.joined(separator: ",")
+            let paths = try String.fetchAll(
+                db,
+                sql: "SELECT blob_path FROM clip_content WHERE clip_id IN (\(list)) AND blob_path IS NOT NULL"
+            )
+            try db.execute(sql: "DELETE FROM clip WHERE id IN (\(list))")
+            return (ids.count, paths)
+        }
+        for name in blobs {
+            try? FileManager.default.removeItem(at: blobsURL.appendingPathComponent(name))
+        }
+        return deleted
+    }
+
     // MARK: Pinboards
 
     public func pinboards() throws -> [Pinboard] {
@@ -396,13 +424,53 @@ public actor Store {
         }
     }
 
-    public func addExcludedApp(bundleId: String, displayName: String) throws {
+    public func exclusionRules() throws -> [String: Set<Clip.Kind>?] {
+        let apps = try excludedApps()
+        var rules: [String: Set<Clip.Kind>?] = [:]
+        rules.reserveCapacity(apps.count)
+        for app in apps {
+            rules[app.bundleId] = app.excludedKinds
+        }
+        return rules
+    }
+
+    public func addExcludedApp(
+        bundleId: String, displayName: String, excludedKinds: Set<Clip.Kind>? = nil
+    ) throws {
+        let encoded = ExcludedApp.encodeKinds(excludedKinds)
         _ = try dbQueue.write { db in
             try db.execute(
-                sql:
-                    "INSERT OR REPLACE INTO excluded_app (bundle_id, display_name, excluded_kinds) VALUES (?, ?, NULL)",
-                arguments: [bundleId, displayName]
+                sql: """
+                    INSERT OR REPLACE INTO excluded_app (bundle_id, display_name, excluded_kinds)
+                    VALUES (?, ?, ?)
+                    """,
+                arguments: [bundleId, displayName, encoded]
             )
+        }
+    }
+
+    public func updateExcludedKinds(bundleId: String, excludedKinds: Set<Clip.Kind>?) throws {
+        let encoded = ExcludedApp.encodeKinds(excludedKinds)
+        _ = try dbQueue.write { db in
+            try db.execute(
+                sql: "UPDATE excluded_app SET excluded_kinds = ? WHERE bundle_id = ?",
+                arguments: [encoded, bundleId]
+            )
+        }
+    }
+
+    public func seedDefaultExcludedApps(_ apps: [ExcludedApp]) throws {
+        try dbQueue.write { db in
+            for app in apps {
+                let encoded = ExcludedApp.encodeKinds(app.excludedKinds)
+                try db.execute(
+                    sql: """
+                        INSERT OR IGNORE INTO excluded_app (bundle_id, display_name, excluded_kinds)
+                        VALUES (?, ?, ?)
+                        """,
+                    arguments: [app.bundleId, app.displayName, encoded]
+                )
+            }
         }
     }
 

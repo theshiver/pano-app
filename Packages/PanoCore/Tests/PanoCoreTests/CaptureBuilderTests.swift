@@ -76,3 +76,19 @@ private func text(_ s: String) -> Data { Data(s.utf8) }
     #expect(plain?.isMasked == false)
     #expect(plain?.sensitivity == Clip.Sensitivity.none)
 }
+
+@Test func legacyConcealedAndTransientMarkersAreNotRecorded() {
+    let legacyMarkers = [
+        "com.agilebits.onepassword",
+        "de.petermaurer.TransientPasteboardType",
+        "com.typeit4me.clipping",
+        "Pasteboard generator type",
+        "net.antelle.keeweb",
+    ]
+    for marker in legacyMarkers {
+        let out = CaptureBuilder.build(
+            input([(marker, Data()), ("public.utf8-plain-text", text("s3cr3t"))])
+        )
+        #expect(out == nil)
+    }
+}

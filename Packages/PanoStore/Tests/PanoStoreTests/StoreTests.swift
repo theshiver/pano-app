@@ -277,3 +277,116 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     let contents = Set(try await store.recent().compactMap(\.content))
     #expect(contents == ["old", "pinned recent"])
 }
+
+@Test func excludedKindsRoundTripAndHelper() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    try await store.addExcludedApp(bundleId: "com.1password.1password", displayName: "1Password", excludedKinds: nil)
+    try await store.addExcludedApp(bundleId: "com.figma.Desktop", displayName: "Figma", excludedKinds: [.image])
+    try await store.addExcludedApp(
+        bundleId: "com.tinyspeck.slackmacgap", displayName: "Slack", excludedKinds: [.image, .file]
+    )
+    try await store.addExcludedApp(bundleId: "com.apple.Terminal", displayName: "Terminal", excludedKinds: [])
+
+    let apps = try await store.excludedApps()
+    let byId = Dictionary(uniqueKeysWithValues: apps.map { ($0.bundleId, $0) })
+
+    let onePass = try #require(byId["com.1password.1password"])
+    #expect(onePass.excludedKinds == nil)
+    #expect(onePass.excludes(.text))
+    #expect(onePass.excludes(.image))
+
+    let figma = try #require(byId["com.figma.Desktop"])
+    #expect(figma.excludedKinds == [.image])
+    #expect(figma.excludes(.image))
+    #expect(!figma.excludes(.text))
+
+    let slack = try #require(byId["com.tinyspeck.slackmacgap"])
+    #expect(slack.excludedKinds == [.image, .file])
+    #expect(slack.excludes(.image))
+    #expect(slack.excludes(.file))
+    #expect(!slack.excludes(.url))
+
+    let terminal = try #require(byId["com.apple.Terminal"])
+    #expect(terminal.excludedKinds == nil)
+    #expect(terminal.excludes(.code))
+
+    // Empty JSON array decodes as nil (exclude all kinds).
+    #expect(ExcludedApp.decodeKinds(from: "[]") == nil)
+
+    let rules = try await store.exclusionRules()
+    #expect(rules["com.1password.1password"] == .some(nil))
+    #expect(rules["com.figma.Desktop"] == .some([.image]))
+    #expect(rules["com.tinyspeck.slackmacgap"] == .some([.image, .file]))
+    #expect(rules["com.apple.Safari"] == nil)
+}
+
+@Test func updateExcludedKindsPersistsChanges() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    try await store.addExcludedApp(bundleId: "com.figma.Desktop", displayName: "Figma")
+    try await store.updateExcludedKinds(bundleId: "com.figma.Desktop", excludedKinds: [.image, .colour])
+    #expect(try await store.exclusionRules()["com.figma.Desktop"] == .some([.image, .colour]))
+
+    try await store.updateExcludedKinds(bundleId: "com.figma.Desktop", excludedKinds: nil)
+    #expect(try await store.exclusionRules()["com.figma.Desktop"] == .some(nil))
+}
+
+@Test func seedDefaultExcludedAppsUsesInsertOrIgnore() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    try await store.addExcludedApp(
+        bundleId: "com.1password.1password", displayName: "1Password Custom", excludedKinds: [.text]
+    )
+    let defaults = [
+        ExcludedApp(bundleId: "com.1password.1password", displayName: "1Password"),
+        ExcludedApp(bundleId: "com.bitwarden.desktop", displayName: "Bitwarden"),
+    ]
+    try await store.seedDefaultExcludedApps(defaults)
+
+    let apps = try await store.excludedApps()
+    let byId = Dictionary(uniqueKeysWithValues: apps.map { ($0.bundleId, $0) })
+    // Existing custom rule was not overwritten by INSERT OR IGNORE.
+    #expect(byId["com.1password.1password"]?.displayName == "1Password Custom")
+    #expect(byId["com.1password.1password"]?.excludedKinds == [.text])
+    // Missing default was inserted.
+    #expect(byId["com.bitwarden.desktop"]?.displayName == "Bitwarden")
+    #expect(byId["com.bitwarden.desktop"]?.excludedKinds == nil)
+}
+
+@Test func deleteUnpinnedClipsFromBundleIdRemovesBlobsAndKeepsPinnedAndOtherApps() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let big = Data(count: ClipContent.inlineThreshold + 10)
+    let blobClipId = try await store.insert(
+        ClipCapture(
+            kind: .image, content: nil,
+            representations: [.init(uti: "public.png", data: big)],
+            sourceBundleId: "com.figma.Desktop", sourceName: "Figma"
+        )
+    )
+    let blobName = try #require(try await store.contents(of: blobClipId).first?.blobPath)
+    let blobURL = folder.appendingPathComponent("Blobs").appendingPathComponent(blobName)
+    #expect(FileManager.default.fileExists(atPath: blobURL.path))
+
+    let pinnedId = try await store.insert(text("keep pinned", bundle: "com.figma.Desktop"))
+    try await store.setPinned(true, id: pinnedId)
+
+    let boardedId = try await store.insert(text("keep boarded", bundle: "com.figma.Desktop"))
+    let boardId = try await store.createPinboard(name: "Design", colour: "#2A6DF0", icon: nil)
+    try await store.addToPinboard(clipId: boardedId, pinboardId: boardId)
+
+    try await store.insert(text("unpinned figma", bundle: "com.figma.Desktop"))
+    try await store.insert(text("from safari", bundle: "com.apple.Safari"))
+
+    let deleted = try await store.deleteUnpinnedClips(fromBundleId: "com.figma.Desktop")
+    #expect(deleted == 2)
+    #expect(!FileManager.default.fileExists(atPath: blobURL.path))
+
+    let remaining = Set(try await store.recent().compactMap(\.content))
+    #expect(remaining == ["keep pinned", "keep boarded", "from safari"])
+}

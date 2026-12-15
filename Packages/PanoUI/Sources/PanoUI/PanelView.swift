@@ -248,6 +248,40 @@ public struct PanelView: View {
                 }
             }
         }
+        if let bundleId = item.sourceBundleId {
+            let appName = item.sourceName ?? bundleId
+            let kindLabel = ExclusionFormatting.pluralLabel(for: item.kind)
+            Divider()
+            Menu {
+                Button {
+                    model.excludeApp(bundleId: bundleId, displayName: appName, kinds: nil, clearUnpinned: false)
+                } label: {
+                    Text(String(localized: "Exclude All from \(appName)", bundle: .module))
+                }
+                .accessibilityLabel(String(localized: "Exclude all clips from \(appName)", bundle: .module))
+
+                Button {
+                    model.excludeApp(bundleId: bundleId, displayName: appName, kinds: [item.kind], clearUnpinned: false)
+                } label: {
+                    Text(String(localized: "Exclude Only \(kindLabel) from \(appName)", bundle: .module))
+                }
+                .accessibilityLabel(String(localized: "Exclude only \(kindLabel) from \(appName)", bundle: .module))
+
+                Divider()
+
+                Button(role: .destructive) {
+                    model.excludeApp(bundleId: bundleId, displayName: appName, kinds: nil, clearUnpinned: true)
+                } label: {
+                    Text(String(localized: "Exclude & Clear Unpinned Clips", bundle: .module))
+                }
+                .accessibilityLabel(
+                    String(localized: "Exclude \(appName) and clear its unpinned clips", bundle: .module)
+                )
+            } label: {
+                Text(String(localized: "Exclude \(appName)", bundle: .module))
+            }
+            .accessibilityLabel(String(localized: "Exclude \(appName)", bundle: .module))
+        }
         Divider()
         Button("Delete", role: .destructive) { model.deleteItem(item.id) }
     }

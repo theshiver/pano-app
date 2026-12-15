@@ -21,7 +21,7 @@ public struct Clip: Codable, Sendable, Identifiable, FetchableRecord, MutablePer
     public var lastSeenAt: Date
     public var expiresAt: Date?
 
-    public enum Kind: String, Codable, Sendable {
+    public enum Kind: String, Codable, Sendable, CaseIterable {
         case text, richtext, code, url, colour, image, file
     }
 

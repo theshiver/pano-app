@@ -30,6 +30,11 @@ public final class Preferences {
     }
     /// Set once the first-run window has been shown, so it is not shown again on later launches.
     public var hasSeenOnboarding: Bool { didSet { defaults.set(hasSeenOnboarding, forKey: Key.hasSeenOnboarding) } }
+    /// Set once default password managers have been seeded into `excluded_app`, so user deletions
+    /// persist across relaunches.
+    public var hasSeededDefaultExclusions: Bool {
+        didSet { defaults.set(hasSeededDefaultExclusions, forKey: Key.hasSeededDefaultExclusions) }
+    }
     public var showMenuBarIcon: Bool { didSet { defaults.set(showMenuBarIcon, forKey: Key.showMenuBarIcon) } }
     public var ocrEnabled: Bool { didSet { defaults.set(ocrEnabled, forKey: Key.ocrEnabled) } }
     public var maskSecrets: Bool { didSet { defaults.set(maskSecrets, forKey: Key.maskSecrets) } }
@@ -79,6 +84,7 @@ public final class Preferences {
         launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
         copyHintDismissed = defaults.bool(forKey: Key.copyHintDismissed)
         hasSeenOnboarding = defaults.bool(forKey: Key.hasSeenOnboarding)
+        hasSeededDefaultExclusions = defaults.bool(forKey: Key.hasSeededDefaultExclusions)
         showMenuBarIcon = defaults.object(forKey: Key.showMenuBarIcon) as? Bool ?? true
         ocrEnabled = defaults.object(forKey: Key.ocrEnabled) as? Bool ?? true
         maskSecrets = defaults.object(forKey: Key.maskSecrets) as? Bool ?? false
@@ -141,6 +147,7 @@ public final class Preferences {
         static let launchAtLogin = "launchAtLogin"
         static let copyHintDismissed = "copyHintDismissed"
         static let hasSeenOnboarding = "hasSeenOnboarding"
+        static let hasSeededDefaultExclusions = "hasSeededDefaultExclusions"
         static let ocrEnabled = "ocrEnabled"
         static let maskSecrets = "maskSecrets"
         static let showMenuBarIcon = "showMenuBarIcon"

@@ -55,6 +55,7 @@ public final class PanelModel {
         set { prefs?.ocrEnabled = newValue }
     }
     public var onOCRChanged: ((Bool) -> Void)?
+    public var onExclusionsChanged: (@Sendable () -> Void)?
     public var renderMarkdown: Bool {
         get { prefs?.renderMarkdown ?? true }
         set { prefs?.renderMarkdown = newValue }
@@ -410,6 +411,44 @@ public final class PanelModel {
             } else {
                 try? await store.delete(id: id)
             }
+            reload(refreshChrome: true)
+        }
+    }
+
+    /// Excludes `bundleId` for all kinds (`kinds == nil`) or for specific clip kinds (merging with
+    /// any existing partial kind rule), optionally deletes unpinned clips from that app, notifies
+    /// the app delegate to reload `CaptureEngine`, and refreshes the panel.
+    public func excludeApp(
+        bundleId: String,
+        displayName: String,
+        kinds: Set<Clip.Kind>? = nil,
+        clearUnpinned: Bool = false
+    ) {
+        Task {
+            let effectiveKinds: Set<Clip.Kind>?
+            if let kinds, !kinds.isEmpty {
+                let existing = (try? await store.excludedApps())?.first { $0.bundleId == bundleId }
+                if let existing {
+                    if let currentKinds = existing.excludedKinds {
+                        let merged = currentKinds.union(kinds)
+                        effectiveKinds = merged.count == Clip.Kind.allCases.count ? nil : merged
+                    } else {
+                        effectiveKinds = nil
+                    }
+                } else {
+                    effectiveKinds = kinds
+                }
+            } else {
+                effectiveKinds = nil
+            }
+            try? await store.addExcludedApp(
+                bundleId: bundleId, displayName: displayName, excludedKinds: effectiveKinds
+            )
+            if clearUnpinned {
+                _ = try? await store.deleteUnpinnedClips(fromBundleId: bundleId)
+                PreviewCache.shared.clearAll()
+            }
+            onExclusionsChanged?()
             reload(refreshChrome: true)
         }
     }

@@ -8,7 +8,7 @@ import PanoStore
 public actor CaptureEngine {
     private let store: Store
     private let interval: Duration
-    private var excludedBundleIds: Set<String>
+    private var exclusionRules: [String: Set<Clip.Kind>?]
     private var lastChangeCount: Int
     private var task: Task<Void, Never>?
     private var paused = false
@@ -18,17 +18,42 @@ public actor CaptureEngine {
 
     public init(
         store: Store,
-        excludedBundleIds: Set<String> = [],
+        exclusionRules: [String: Set<Clip.Kind>?] = [:],
         interval: Duration = .milliseconds(500)
     ) {
         self.store = store
-        self.excludedBundleIds = excludedBundleIds
+        self.exclusionRules = exclusionRules
         self.interval = interval
         self.lastChangeCount = NSPasteboard.general.changeCount
     }
 
+    public init(
+        store: Store,
+        excludedBundleIds: Set<String>,
+        interval: Duration = .milliseconds(500)
+    ) {
+        self.store = store
+        var rules: [String: Set<Clip.Kind>?] = [:]
+        rules.reserveCapacity(excludedBundleIds.count)
+        for bundleId in excludedBundleIds {
+            rules[bundleId] = nil
+        }
+        self.exclusionRules = rules
+        self.interval = interval
+        self.lastChangeCount = NSPasteboard.general.changeCount
+    }
+
+    public func setExclusionRules(_ rules: [String: Set<Clip.Kind>?]) {
+        exclusionRules = rules
+    }
+
     public func setExcludedBundleIds(_ ids: Set<String>) {
-        excludedBundleIds = ids
+        var rules: [String: Set<Clip.Kind>?] = [:]
+        rules.reserveCapacity(ids.count)
+        for id in ids {
+            rules[id] = nil
+        }
+        exclusionRules = rules
     }
 
     /// While paused, the loop keeps running but records nothing; new copies are ignored until
@@ -83,12 +108,24 @@ public actor CaptureEngine {
         lastChangeCount = change
 
         guard let input = Self.read(pb) else { return nil }
-        if let bundle = input.sourceBundleId, excludedBundleIds.contains(bundle) { return nil }
+        if let bundle = input.sourceBundleId, isFullyExcluded(bundle) { return nil }
         guard let capture = CaptureBuilder.build(input, maskSecrets: maskSecrets) else { return nil }
+        if let bundle = capture.sourceBundleId, isExcluded(bundle, kind: capture.kind) { return nil }
         guard let id = try? await store.insert(capture) else { return nil }
         scheduleOCR(for: capture, id: id)
         onChange?()
         return id
+    }
+
+    private func isFullyExcluded(_ bundleId: String) -> Bool {
+        guard let kinds = exclusionRules[bundleId] else { return false }
+        return kinds?.isEmpty ?? true
+    }
+
+    private func isExcluded(_ bundleId: String, kind: Clip.Kind) -> Bool {
+        guard let kinds = exclusionRules[bundleId] else { return false }
+        guard let kinds, !kinds.isEmpty else { return true }
+        return kinds.contains(kind)
     }
 
     /// Kicks OCR onto a detached task for image clips and writes the recognised text back through

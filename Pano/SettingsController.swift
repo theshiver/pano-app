@@ -1,4 +1,5 @@
 import AppKit
+import PanoCore
 import PanoStore
 import PanoUI
 import ServiceManagement
@@ -89,7 +90,14 @@ final class SettingsController {
         window.center()
         let exclusion = ExclusionModel(
             onAdd: { [weak self] in self?.pickAppToExclude() },
-            onRemove: { [weak self] bundleId in self?.removeExcludedApp(bundleId) }
+            onAddApp: { [weak self] bundleId, displayName in
+                self?.addExcludedApp(bundleId: bundleId, displayName: displayName)
+            },
+            onRemove: { [weak self] bundleId in self?.removeExcludedApp(bundleId) },
+            onUpdateKinds: { [weak self] bundleId, kinds in
+                self?.updateExcludedKinds(bundleId: bundleId, kinds: kinds)
+            },
+            onRestoreDefaults: { [weak self] in self?.restoreDefaultExclusions() }
         )
         self.exclusion = exclusion
         refreshExclusions()
@@ -142,25 +150,72 @@ final class SettingsController {
         }
     }
 
-    private func refreshExclusions() {
+    func refreshExclusions() {
+        let ownBundleId = Bundle.main.bundleIdentifier
+        var seen = Set<String>()
+        let running = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular }
+            .compactMap { app -> ExclusionAppCandidate? in
+                guard let bundleId = app.bundleIdentifier,
+                    bundleId != ownBundleId,
+                    seen.insert(bundleId).inserted
+                else { return nil }
+                return ExclusionAppCandidate(bundleId: bundleId, displayName: app.localizedName ?? bundleId)
+            }
+            .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+        exclusion?.runningApps = running
+
         Task { @MainActor in
             let apps = (try? await store.excludedApps()) ?? []
+            let recent = (try? await store.sourceApps(limit: 20)) ?? []
             exclusion?.apps = apps
+            exclusion?.recentApps = recent.map {
+                ExclusionAppCandidate(bundleId: $0.bundleId, displayName: $0.name ?? $0.bundleId)
+            }
         }
     }
 
     private func pickAppToExclude() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = false
+        panel.allowsMultipleSelection = true
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.prompt = String(localized: "Exclude")
-        guard panel.runModal() == .OK, let url = panel.url,
-            let bundle = Bundle(url: url), let bundleId = bundle.bundleIdentifier
-        else { return }
-        let name = FileManager.default.displayName(atPath: url.path)
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        let selected: [(bundleId: String, name: String)] = panel.urls.compactMap { url in
+            guard let bundle = Bundle(url: url), let bundleId = bundle.bundleIdentifier else { return nil }
+            let name = FileManager.default.displayName(atPath: url.path)
+            return (bundleId, name)
+        }
+        guard !selected.isEmpty else { return }
         Task { @MainActor in
-            try? await store.addExcludedApp(bundleId: bundleId, displayName: name)
+            for app in selected {
+                try? await store.addExcludedApp(bundleId: app.bundleId, displayName: app.name)
+            }
+            refreshExclusions()
+            onExclusionsChanged()
+        }
+    }
+
+    private func addExcludedApp(bundleId: String, displayName: String) {
+        Task { @MainActor in
+            try? await store.addExcludedApp(bundleId: bundleId, displayName: displayName)
+            refreshExclusions()
+            onExclusionsChanged()
+        }
+    }
+
+    private func updateExcludedKinds(bundleId: String, kinds: Set<Clip.Kind>?) {
+        Task { @MainActor in
+            try? await store.updateExcludedKinds(bundleId: bundleId, excludedKinds: kinds)
+            refreshExclusions()
+            onExclusionsChanged()
+        }
+    }
+
+    private func restoreDefaultExclusions() {
+        Task { @MainActor in
+            try? await store.seedDefaultExcludedApps(DefaultExclusions.excludedApps)
             refreshExclusions()
             onExclusionsChanged()
         }

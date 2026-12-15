@@ -50,8 +50,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let engine = CaptureEngine(store: store)
         self.engine = engine
+        let shouldSeedDefaults = !prefs.hasSeededDefaultExclusions
         Task { [weak self] in
-            await engine.setExcludedBundleIds((try? await store.excludedBundleIds()) ?? [])
+            if shouldSeedDefaults {
+                do {
+                    try await store.seedDefaultExcludedApps(DefaultExclusions.excludedApps)
+                    prefs.hasSeededDefaultExclusions = true
+                } catch {
+                    NSLog("Pano: failed to seed default exclusions: \(error)")
+                }
+            }
+            await engine.setExclusionRules((try? await store.exclusionRules()) ?? [:])
             await engine.setOCREnabled(prefs.ocrEnabled)
             await engine.setMaskSecrets(prefs.maskSecrets)
             await engine.setOnChange { [weak self] in
@@ -118,6 +127,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             model.isAccessibilityTrusted = { AutoPasteService.isTrusted }
         #endif
         model.onOCRChanged = { [weak self] enabled in Task { await self?.engine?.setOCREnabled(enabled) } }
+        model.onExclusionsChanged = { [weak self] in
+            Task { @MainActor [weak self] in self?.reloadExclusions() }
+        }
         self.model = model
         panel.setContent(PanelView(model: model), model: model)
 
@@ -212,7 +224,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func reloadExclusions() {
         guard let store, let engine else { return }
-        Task { await engine.setExcludedBundleIds((try? await store.excludedBundleIds()) ?? []) }
+        settings?.refreshExclusions()
+        Task { await engine.setExclusionRules((try? await store.exclusionRules()) ?? [:]) }
     }
 
     private func installHotKey() {

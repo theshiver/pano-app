@@ -1,5 +1,6 @@
 import AppKit
 import PanoCore
+import PanoStore
 import SwiftUI
 
 public struct SettingsView: View {
@@ -329,12 +330,24 @@ public struct SettingsView: View {
             }
             Section("Excluded apps") {
                 if exclusion.apps.isEmpty {
-                    note("Nothing copied from an excluded app is ever recorded. Add your password manager here.")
+                    note(
+                        String(
+                            localized:
+                                "Nothing copied from an excluded app is ever recorded. Add your password manager here.",
+                            bundle: .module
+                        )
+                    )
                 } else {
                     ForEach(exclusion.apps) { app in
-                        HStack {
+                        HStack(spacing: 8) {
+                            Image(nsImage: PreviewCache.shared.appIcon(for: app.bundleId))
+                                .resizable()
+                                .frame(width: 18, height: 18)
+                                .accessibilityHidden(true)
                             Text(app.displayName)
+                                .lineLimit(1)
                             Spacer()
+                            kindScopeMenu(for: app)
                             Button(role: .destructive) {
                                 exclusion.remove(app.bundleId)
                             } label: {
@@ -342,14 +355,119 @@ public struct SettingsView: View {
                             }
                             .buttonStyle(.borderless)
                             .pointer()
-                            .accessibilityLabel("Remove \(app.displayName)")
+                            .accessibilityLabel(String(localized: "Remove \(app.displayName)", bundle: .module))
                         }
                     }
                 }
-                Button("Add App…") { exclusion.add() }.pointer()
+                HStack(spacing: 10) {
+                    addExcludedAppMenu
+                    Spacer()
+                    Button(String(localized: "Restore Defaults", bundle: .module)) {
+                        exclusion.restoreDefaults()
+                    }
+                    .pointer()
+                    .accessibilityLabel(
+                        String(localized: "Restore default password manager exclusions", bundle: .module)
+                    )
+                }
             }
         }
         .formStyle(.grouped)
+    }
+
+    private func kindScopeMenu(for app: ExcludedApp) -> some View {
+        Menu {
+            Button {
+                exclusion.updateKinds(bundleId: app.bundleId, kinds: nil)
+            } label: {
+                let allTypes = String(localized: "All types", bundle: .module)
+                if app.excludedKinds == nil {
+                    Label(allTypes, systemImage: "checkmark")
+                } else {
+                    Text(allTypes)
+                }
+            }
+            .accessibilityLabel(String(localized: "Exclude all clip types for \(app.displayName)", bundle: .module))
+
+            Divider()
+
+            ForEach(Clip.Kind.allCases, id: \.self) { kind in
+                let label = ExclusionFormatting.pluralLabel(for: kind)
+                let selected = app.excludedKinds?.contains(kind) == true
+                Button {
+                    let next = ExclusionFormatting.toggledKinds(current: app.excludedKinds, toggling: kind)
+                    exclusion.updateKinds(bundleId: app.bundleId, kinds: next)
+                } label: {
+                    if selected {
+                        Label(label, systemImage: "checkmark")
+                    } else {
+                        Text(label)
+                    }
+                }
+                .accessibilityLabel(
+                    String(localized: "Toggle \(label) exclusion for \(app.displayName)", bundle: .module)
+                )
+            }
+        } label: {
+            Text(ExclusionFormatting.scopeLabel(for: app.excludedKinds))
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .pointer()
+        .accessibilityLabel(String(localized: "Excluded clip types for \(app.displayName)", bundle: .module))
+    }
+
+    private var addExcludedAppMenu: some View {
+        let excludedIds = Set(exclusion.apps.map(\.bundleId))
+        let running = exclusion.runningApps.filter { !excludedIds.contains($0.bundleId) }
+        let recent = exclusion.recentApps.filter { !excludedIds.contains($0.bundleId) }
+        return Menu {
+            Menu {
+                if running.isEmpty {
+                    Text(String(localized: "No other running apps", bundle: .module))
+                } else {
+                    ForEach(running) { app in
+                        Button(app.displayName) {
+                            exclusion.addApp(bundleId: app.bundleId, displayName: app.displayName)
+                        }
+                        .accessibilityLabel(String(localized: "Exclude \(app.displayName)", bundle: .module))
+                    }
+                }
+            } label: {
+                Text(String(localized: "Running Apps", bundle: .module))
+            }
+            .accessibilityLabel(String(localized: "Add a running application", bundle: .module))
+
+            Menu {
+                if recent.isEmpty {
+                    Text(String(localized: "No recent apps", bundle: .module))
+                } else {
+                    ForEach(recent) { app in
+                        Button(app.displayName) {
+                            exclusion.addApp(bundleId: app.bundleId, displayName: app.displayName)
+                        }
+                        .accessibilityLabel(String(localized: "Exclude \(app.displayName)", bundle: .module))
+                    }
+                }
+            } label: {
+                Text(String(localized: "Recent Apps", bundle: .module))
+            }
+            .accessibilityLabel(String(localized: "Add a recent application", bundle: .module))
+
+            Divider()
+
+            Button(String(localized: "Choose Application…", bundle: .module)) {
+                exclusion.add()
+            }
+            .accessibilityLabel(String(localized: "Choose applications from disk", bundle: .module))
+        } label: {
+            Text(String(localized: "Add App…", bundle: .module))
+        }
+        .fixedSize()
+        .pointer()
+        .accessibilityLabel(String(localized: "Add excluded application", bundle: .module))
     }
 
     // MARK: About
