@@ -50,3 +50,71 @@ import Testing
     #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: prose) == .text)
     #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: "SELECT id FROM users WHERE x = 1;") == .code)
 }
+
+@Test func classifiesUppercaseColoursAndRejectsLongHashStrings() {
+    let utis: Set = ["public.utf8-plain-text"]
+    #expect(ClipClassifier.kind(utis: utis, text: "RGB(255, 136, 0)") == .colour)
+    #expect(ClipClassifier.kind(utis: utis, text: "RGBA(255, 136, 0, 0.5)") == .colour)
+    #expect(ClipClassifier.kind(utis: utis, text: "HSL(210, 50%, 40%)") == .colour)
+    #expect(ClipClassifier.kind(utis: utis, text: "HSLA(210, 50%, 40%, 0.8)") == .colour)
+    #expect(ClipClassifier.kind(utis: utis, text: "RGB(255, 136, 0") == .text)
+    let longHash = "#" + String(repeating: "a", count: 100_000)
+    #expect(ClipClassifier.kind(utis: utis, text: longHash) == .text)
+}
+
+@Test func urlGuardsHandleCaseInsensitiveSchemesAndOversizedStrings() {
+    let utis: Set = ["public.utf8-plain-text"]
+    #expect(ClipClassifier.kind(utis: utis, text: "HTTPS://pano.app/docs") == .url)
+    #expect(ClipClassifier.kind(utis: utis, text: "MAILTO:hello@pano.app") == .url)
+    let oversizedURL = "https://pano.app/" + String(repeating: "a", count: 10_000)
+    #expect(ClipClassifier.kind(utis: utis, text: oversizedURL) == .text)
+}
+
+@Test func markdownDoesNotMatchTwiceOnSameLineAndHandlesCRLF() {
+    let utis: Set = ["public.utf8-plain-text"]
+    #expect(ClipClassifier.kind(utis: utis, text: "- - single line with repeated list marker") == .text)
+    #expect(ClipClassifier.kind(utis: utis, text: "# Heading\r\n- Bullet item") == .code)
+}
+
+@Test func classifiesLargeClipsAccurately() {
+    let utis: Set = ["public.utf8-plain-text"]
+
+    let paragraph = "The quick brown fox jumps over the lazy dog in a quiet afternoon meadow.\n"
+    let largePlainText = String(repeating: paragraph, count: 15_000)
+    #expect(ClipClassifier.kind(utis: utis, text: largePlainText) == .text)
+
+    var objectLines: [String] = ["{"]
+    for i in 0..<2_500 {
+        let comma = i + 1 < 2_500 ? "," : ""
+        objectLines.append("  \"item_\(i)\": {\"id\": \(i), \"active\": true}\(comma)")
+    }
+    objectLines.append("}")
+    let largeJSONObject = objectLines.joined(separator: "\n")
+    #expect(largeJSONObject.utf8.count > 65_536)
+    #expect(ClipClassifier.kind(utis: utis, text: largeJSONObject) == .text)
+
+    var arrayLines: [String] = ["["]
+    for i in 0..<2_500 {
+        let comma = i + 1 < 2_500 ? "," : ""
+        arrayLines.append("  {\"id\": \(i), \"label\": \"entry-\(i)\"}\(comma)")
+    }
+    arrayLines.append("]")
+    let largeJSONArray = arrayLines.joined(separator: "\n")
+    #expect(largeJSONArray.utf8.count > 65_536)
+    #expect(ClipClassifier.kind(utis: utis, text: largeJSONArray) == .text)
+
+    let largeMarkdown = "# Release Notes\n\n- Improved performance\n" + largePlainText
+    #expect(ClipClassifier.kind(utis: utis, text: largeMarkdown) == .code)
+
+    let largeCode = "func compute(_ value: Int) -> Int {\n    return value * 2\n}\n" + largePlainText
+    #expect(ClipClassifier.kind(utis: utis, text: largeCode) == .code)
+
+    // Multi-byte UTF-8 characters straddling the 8,192-byte scan boundary must slice cleanly.
+    let multiByteText = String(repeating: "こんにちは世界🚀", count: 1_000)
+    #expect(ClipClassifier.kind(utis: utis, text: multiByteText) == .text)
+
+    // Oversized brace-delimited code (> 64 KB) must still classify as code, not JSON.
+    let largeBraceCode = "{\n  let value = 42;\n  return value;\n" + largePlainText + "\n}"
+    #expect(largeBraceCode.utf8.count > 65_536)
+    #expect(ClipClassifier.kind(utis: utis, text: largeBraceCode) == .code)
+}
