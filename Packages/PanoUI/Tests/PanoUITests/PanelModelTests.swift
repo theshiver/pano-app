@@ -414,3 +414,40 @@ private func text(_ s: String, appId: String? = nil, appName: String? = nil) -> 
     #expect(model.totalCount == 2)
     #expect(model.apps.contains { $0.id == "com.example.Extra" })
 }
+
+@MainActor
+@Test func selectiveReadsSkipUnrelatedBlobs() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let pngBlob = Data(repeating: 0x42, count: ClipContent.inlineThreshold + 1024)
+    let tiffBlob = Data(repeating: 0x99, count: ClipContent.inlineThreshold + 4096)
+    let rtfData = Data("{\\rtf1\\ansi hello}".utf8)
+    let plainData = Data("hello".utf8)
+
+    let id = try await store.insert(
+        ClipCapture(
+            kind: .image,
+            content: "hello",
+            representations: [
+                .init(uti: "public.png", data: pngBlob),
+                .init(uti: "public.tiff", data: tiffBlob),
+                .init(uti: "public.rtf", data: rtfData),
+                .init(uti: "public.utf8-plain-text", data: plainData),
+            ]
+        )
+    )
+
+    let contents = try await store.contents(of: id)
+    let tiffBlobName = try #require(contents.first(where: { $0.uti == "public.tiff" })?.blobPath)
+    try FileManager.default.removeItem(
+        at: folder.appendingPathComponent("Blobs").appendingPathComponent(tiffBlobName)
+    )
+
+    #expect(await model.imageData(for: id) == pngBlob)
+    let richPayload = await model.payload(for: id, utis: RichPreview.utis)
+    #expect(richPayload.map(\.uti) == ["public.rtf"])
+    #expect(richPayload.map(\.data) == [rtfData])
+    #expect(await ClipDrag.payload(id, "public.png") == pngBlob)
+    #expect(await ClipDrag.payload(id, "public.jpeg") == nil)
+}

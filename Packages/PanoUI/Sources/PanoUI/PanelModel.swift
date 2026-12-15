@@ -90,7 +90,7 @@ public final class PanelModel {
     public init(store: Store, actions: PanelActions) {
         self.store = store
         self.actions = actions
-        ClipDrag.payload = { id in (try? await store.payload(of: id)) ?? [] }
+        ClipDrag.payload = { id, uti in (try? await store.firstPayload(of: id, uti: uti))?.data }
     }
 
     private func withoutFilterReloads(_ body: () -> Void) {
@@ -304,8 +304,7 @@ public final class PanelModel {
     }
 
     public func imageData(for id: Int64) async -> Data? {
-        let payload = (try? await store.payload(of: id)) ?? []
-        let data = payload.first { PasteboardUTIs.imageUTIs.contains($0.uti) }?.data
+        let data = (try? await store.firstPayload(of: id, utis: PasteboardUTIs.imageUTIs))?.data
         if data != nil { fileClipsWithImage.insert(id) }
         return data
     }
@@ -331,6 +330,10 @@ public final class PanelModel {
         (try? await store.payload(of: id)) ?? []
     }
 
+    public func payload(for id: Int64, utis: Set<String>) async -> [(uti: String, data: Data)] {
+        (try? await store.payload(of: id, utis: utis)) ?? []
+    }
+
     public var activeTransform: (any Transform)? {
         availableTransforms.first { $0.id == activeTransformId }
     }
@@ -349,8 +352,7 @@ public final class PanelModel {
         guard ocrEnabled, let item = selectedItem, item.ocrText == nil else { return }
         let id = item.id
         Task {
-            let payload = await payload(for: id)
-            guard let image = payload.first(where: { PasteboardUTIs.imageUTIs.contains($0.uti) })?.data,
+            guard let image = (try? await store.firstPayload(of: id, utis: PasteboardUTIs.imageUTIs))?.data,
                 let text = await OCRService.recognizeText(in: image)
             else { return }
             try? await store.setOCRText(text, id: id)

@@ -74,9 +74,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             paste: { [weak self, weak panel] id, plainText in
                 Task { @MainActor in
                     panel?.hide(animated: false)
-                    var payload = (try? await store.payload(of: id)) ?? []
-                    if plainText, let plain = payload.first(where: { $0.uti == "public.utf8-plain-text" }) {
+                    let payload: [(uti: String, data: Data)]
+                    if plainText, let plain = try? await store.firstPayload(of: id, uti: "public.utf8-plain-text") {
                         payload = [plain]
+                    } else {
+                        payload = (try? await store.payload(of: id)) ?? []
                     }
                     await self?.deliverPaste(payload: payload, prefs: prefs, hint: hint)
                 }

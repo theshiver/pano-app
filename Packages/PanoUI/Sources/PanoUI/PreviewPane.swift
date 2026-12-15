@@ -165,7 +165,7 @@ struct PreviewPane: View {
             .id(model.activeTransformId ?? "raw")
             .task(id: "rich-\(item.id)") {
                 guard item.kind == .richtext, PreviewCache.shared.rich(for: item.id) == nil else { return }
-                let payload = await model.payload(for: item.id)
+                let payload = await model.payload(for: item.id, utis: RichPreview.utis)
                 guard !Task.isCancelled else { return }
                 if let text = RichPreview.attributed(payload: payload), !Task.isCancelled {
                     PreviewCache.shared.setRich(text, for: item.id)
@@ -204,7 +204,7 @@ struct PreviewPane: View {
                 for neighbor in model.neighborItems(around: item.id) {
                     guard !Task.isCancelled else { return }
                     if neighbor.kind == .richtext, PreviewCache.shared.rich(for: neighbor.id) == nil {
-                        let payload = await model.payload(for: neighbor.id)
+                        let payload = await model.payload(for: neighbor.id, utis: RichPreview.utis)
                         if let text = RichPreview.attributed(payload: payload), !Task.isCancelled {
                             PreviewCache.shared.setRich(text, for: neighbor.id)
                         }
