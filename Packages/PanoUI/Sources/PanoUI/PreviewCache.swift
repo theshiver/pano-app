@@ -8,6 +8,8 @@ import SwiftUI
 public final class PreviewCache {
     public static let shared = PreviewCache()
 
+    init() {}
+
     private var richTexts: [Int64: AttributedString] = [:]
     private var richOrder: [Int64] = []
 
@@ -32,6 +34,16 @@ public final class PreviewCache {
 
     private var swatches: [Int64: Color?] = [:]
     private var swatchOrder: [Int64] = []
+
+    private var availableTransformIds: [Int64: [String]] = [:]
+    private var availableTransformOrder: [Int64] = []
+
+    private struct TransformOutputKey: Hashable {
+        let id: Int64
+        let transformId: String
+    }
+    private var transformOutputs: [TransformOutputKey: TransformOutput] = [:]
+    private var transformOutputOrder: [TransformOutputKey] = []
 
     private var appIcons: [String: NSImage] = [:]
 
@@ -89,6 +101,25 @@ public final class PreviewCache {
         return color
     }
 
+    func availableTransformIds(for id: Int64) -> [String]? {
+        availableTransformIds[id]
+    }
+
+    func setAvailableTransformIds(_ ids: [String], for id: Int64) {
+        insert(ids, key: id, dict: &availableTransformIds, order: &availableTransformOrder, limit: 200)
+    }
+
+    func transformOutput(for id: Int64, transformId: String) -> TransformOutput? {
+        transformOutputs[TransformOutputKey(id: id, transformId: transformId)]
+    }
+
+    func setTransformOutput(_ value: TransformOutput, for id: Int64, transformId: String) {
+        insert(
+            value, key: TransformOutputKey(id: id, transformId: transformId),
+            dict: &transformOutputs, order: &transformOutputOrder, limit: 40
+        )
+    }
+
     func appIcon(for bundleId: String) -> NSImage {
         if let cached = appIcons[bundleId] { return cached }
         let icon: NSImage
@@ -109,6 +140,10 @@ public final class PreviewCache {
         languages.removeValue(forKey: id)
         swatches.removeValue(forKey: id)
         highlights = highlights.filter { $0.key.id != id }
+        availableTransformIds.removeValue(forKey: id)
+        availableTransformOrder.removeAll { $0 == id }
+        transformOutputs = transformOutputs.filter { $0.key.id != id }
+        transformOutputOrder.removeAll { $0.id == id }
     }
 
     public func clearAll() {
@@ -126,6 +161,10 @@ public final class PreviewCache {
         languageOrder.removeAll()
         swatches.removeAll()
         swatchOrder.removeAll()
+        availableTransformIds.removeAll()
+        availableTransformOrder.removeAll()
+        transformOutputs.removeAll()
+        transformOutputOrder.removeAll()
     }
 
     private func insert<K: Hashable, V>(
