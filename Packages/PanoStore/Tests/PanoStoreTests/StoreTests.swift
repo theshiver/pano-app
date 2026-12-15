@@ -277,3 +277,87 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     let contents = Set(try await store.recent().compactMap(\.content))
     #expect(contents == ["old", "pinned recent"])
 }
+
+private func databaseFilesContain(_ marker: String, in folder: URL) throws -> Bool {
+    let needle = Data(marker.utf8)
+    for name in ["pano.sqlite", "pano.sqlite-wal"] {
+        let url = folder.appendingPathComponent(name)
+        guard FileManager.default.fileExists(atPath: url.path) else { continue }
+        let bytes = try Data(contentsOf: url)
+        if bytes.range(of: needle) != nil {
+            return true
+        }
+    }
+    return false
+}
+
+@Test func deletePurgesPlaintextFromDatabaseAndWAL() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let marker = "panosecretdelete\(UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: ""))"
+    let id = try await store.insert(text(marker))
+    #expect(try databaseFilesContain(marker, in: folder))
+
+    try await store.delete(id: id)
+    #expect(try !databaseFilesContain(marker, in: folder))
+}
+
+@Test func clearHistoryPurgesPlaintextFromDatabaseAndWAL() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let marker = "panosecretclear\(UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: ""))"
+    let pinnedId = try await store.insert(text("pinned survivor"))
+    try await store.setPinned(true, id: pinnedId)
+    try await store.insert(text(marker))
+    #expect(try databaseFilesContain(marker, in: folder))
+
+    #expect(try await store.clearHistory() == 1)
+    #expect(try !databaseFilesContain(marker, in: folder))
+    #expect(try await store.recent().map(\.content) == ["pinned survivor"])
+}
+
+@Test func clearHistorySincePurgesPlaintextFromDatabaseAndWAL() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date()
+    let marker = "panosecretsince\(UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: ""))"
+    try await store.insert(text("older survivor"), now: now.addingTimeInterval(-7200))
+    try await store.insert(text(marker), now: now.addingTimeInterval(-600))
+    #expect(try databaseFilesContain(marker, in: folder))
+
+    #expect(try await store.clearHistory(since: now.addingTimeInterval(-3600)) == 1)
+    #expect(try !databaseFilesContain(marker, in: folder))
+    #expect(try await store.recent().map(\.content) == ["older survivor"])
+}
+
+@Test func sweepExpiredPurgesPlaintextFromDatabaseAndWAL() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let marker = "panosecretsweep\(UUID().uuidString.lowercased().replacingOccurrences(of: "-", with: ""))"
+    let past = Date(timeIntervalSinceNow: -40 * 24 * 60 * 60)
+    try await store.insert(text(marker), now: past)
+    try await store.insert(text("fresh survivor"))
+    #expect(try databaseFilesContain(marker, in: folder))
+
+    #expect(try await store.sweepExpired() == 1)
+    #expect(try !databaseFilesContain(marker, in: folder))
+    #expect(try await store.recent().map(\.content) == ["fresh survivor"])
+}
+
+@Test func storeDirectoriesHavePrivatePermissions() async throws {
+    let (_, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let folderAttrs = try FileManager.default.attributesOfItem(atPath: folder.path)
+    let blobsAttrs = try FileManager.default.attributesOfItem(
+        atPath: folder.appendingPathComponent("Blobs").path
+    )
+    let folderPermissions = try #require(folderAttrs[.posixPermissions] as? Int)
+    let blobsPermissions = try #require(blobsAttrs[.posixPermissions] as? Int)
+    #expect((folderPermissions & 0o777) == 0o700)
+    #expect((blobsPermissions & 0o777) == 0o700)
+}

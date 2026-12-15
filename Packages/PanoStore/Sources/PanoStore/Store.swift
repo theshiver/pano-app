@@ -11,12 +11,26 @@ public actor Store {
 
     /// Opens (or creates) the database and blob directory inside `folder`.
     public init(folder: URL, retention: RetentionRules = RetentionRules()) throws {
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let directoryAttributes: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
+        try FileManager.default.createDirectory(
+            at: folder,
+            withIntermediateDirectories: true,
+            attributes: directoryAttributes
+        )
+        try FileManager.default.setAttributes(directoryAttributes, ofItemAtPath: folder.path)
         self.blobsURL = folder.appendingPathComponent("Blobs", isDirectory: true)
-        try FileManager.default.createDirectory(at: blobsURL, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: blobsURL,
+            withIntermediateDirectories: true,
+            attributes: directoryAttributes
+        )
+        try FileManager.default.setAttributes(directoryAttributes, ofItemAtPath: blobsURL.path)
 
         var config = Configuration()
         config.foreignKeysEnabled = true
+        config.prepareDatabase { db in
+            try db.execute(sql: "PRAGMA secure_delete = ON")
+        }
         self.dbQueue = try DatabaseQueue(path: folder.appendingPathComponent("pano.sqlite").path, configuration: config)
         try dbQueue.writeWithoutTransaction { db in
             try db.execute(sql: "PRAGMA journal_mode = WAL")
@@ -256,17 +270,24 @@ public actor Store {
 
     /// Deletes one clip and unlinks its blob files. `ON DELETE CASCADE` removes the content rows.
     public func delete(id: Int64) throws {
-        let blobs = try dbQueue.write { db -> [String] in
+        let (deleted, blobs) = try dbQueue.write { db -> (Int, [String]) in
             let paths = try String.fetchAll(
                 db,
                 sql: "SELECT blob_path FROM clip_content WHERE clip_id = ? AND blob_path IS NOT NULL",
                 arguments: [id]
             )
             try db.execute(sql: "DELETE FROM clip WHERE id = ?", arguments: [id])
-            return paths
+            let count = db.changesCount
+            if count > 0 {
+                try db.execute(sql: "INSERT INTO clip_fts(clip_fts) VALUES('optimize')")
+            }
+            return (count, paths)
         }
         for name in blobs {
             try? FileManager.default.removeItem(at: blobsURL.appendingPathComponent(name))
+        }
+        if deleted > 0 {
+            truncateWAL()
         }
     }
 
@@ -296,10 +317,14 @@ public actor Store {
                 sql: "SELECT blob_path FROM clip_content WHERE clip_id IN (\(list)) AND blob_path IS NOT NULL"
             )
             try db.execute(sql: "DELETE FROM clip WHERE id IN (\(list))")
+            try db.execute(sql: "INSERT INTO clip_fts(clip_fts) VALUES('optimize')")
             return (ids.count, paths)
         }
         for name in blobs {
             try? FileManager.default.removeItem(at: blobsURL.appendingPathComponent(name))
+        }
+        if deleted > 0 {
+            truncateWAL()
         }
         return deleted
     }
@@ -322,10 +347,14 @@ public actor Store {
                 sql: "SELECT blob_path FROM clip_content WHERE clip_id IN (\(list)) AND blob_path IS NOT NULL"
             )
             try db.execute(sql: "DELETE FROM clip WHERE id IN (\(list))")
+            try db.execute(sql: "INSERT INTO clip_fts(clip_fts) VALUES('optimize')")
             return (ids.count, paths)
         }
         for name in blobs {
             try? FileManager.default.removeItem(at: blobsURL.appendingPathComponent(name))
+        }
+        if deleted > 0 {
+            truncateWAL()
         }
         return deleted
     }
@@ -435,12 +464,31 @@ public actor Store {
                 sql: "SELECT blob_path FROM clip_content WHERE clip_id IN (\(list)) AND blob_path IS NOT NULL"
             )
             try db.execute(sql: "DELETE FROM clip WHERE id IN (\(list))")
+            try db.execute(sql: "INSERT INTO clip_fts(clip_fts) VALUES('optimize')")
             return (ids.count, paths)
         }
         for name in orphanedBlobs {
             try? FileManager.default.removeItem(at: blobsURL.appendingPathComponent(name))
         }
+        if deleted > 0 {
+            truncateWAL()
+        }
         return deleted
+    }
+
+    /// Truncates the WAL file after deletions so removed clip data cannot be recovered from
+    /// uncheckpointed frames. A busy or failed checkpoint is logged without failing the delete.
+    private func truncateWAL() {
+        do {
+            let busy = try dbQueue.writeWithoutTransaction { db in
+                try Int.fetchOne(db, sql: "PRAGMA wal_checkpoint(TRUNCATE)")
+            }
+            if let busy, busy != 0 {
+                NSLog("Pano: WAL checkpoint busy after delete")
+            }
+        } catch {
+            NSLog("Pano: WAL checkpoint failed after delete: \(error)")
+        }
     }
 
     // MARK: Hashing
