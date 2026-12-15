@@ -1,5 +1,6 @@
 import AppKit
 import PanoCore
+import PanoStore
 import SwiftUI
 
 public struct SettingsView: View {
@@ -93,6 +94,7 @@ public struct SettingsView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             accessibilityGranted = isAccessibilityTrusted()
+            exclusion.refreshRunningApps()
         }
     }
 
@@ -332,24 +334,146 @@ public struct SettingsView: View {
                     note("Nothing copied from an excluded app is ever recorded. Add your password manager here.")
                 } else {
                     ForEach(exclusion.apps) { app in
-                        HStack {
-                            Text(app.displayName)
-                            Spacer()
-                            Button(role: .destructive) {
-                                exclusion.remove(app.bundleId)
-                            } label: {
-                                Image(systemName: "minus.circle")
-                            }
-                            .buttonStyle(.borderless)
-                            .pointer()
-                            .accessibilityLabel("Remove \(app.displayName)")
-                        }
+                        excludedAppRow(app)
                     }
                 }
-                Button("Add App…") { exclusion.add() }.pointer()
+                HStack(spacing: 8) {
+                    runningAppMenu
+                    Button("Browse…") { exclusion.add() }
+                        .pointer()
+                        .accessibilityLabel(Text("Browse for apps to exclude"))
+                }
+                if let feedback = exclusion.feedbackMessage, !feedback.isEmpty {
+                    note(feedback)
+                        .accessibilityLabel(Text(feedback))
+                }
             }
         }
         .formStyle(.grouped)
+        .onAppear { exclusion.refreshRunningApps() }
+    }
+
+    private func excludedAppRow(_ app: ExcludedApp) -> some View {
+        HStack(spacing: 8) {
+            Image(nsImage: PreviewCache.shared.appIcon(for: app.bundleId))
+                .resizable()
+                .frame(width: 20, height: 20)
+                .accessibilityHidden(true)
+            Text(app.displayName)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer()
+            kindMenu(for: app)
+            Button(role: .destructive) {
+                exclusion.remove(app.bundleId)
+            } label: {
+                Image(systemName: "minus.circle")
+            }
+            .buttonStyle(.borderless)
+            .pointer()
+            .accessibilityLabel(Text("Remove \(app.displayName)"))
+        }
+    }
+
+    private func kindMenu(for app: ExcludedApp) -> some View {
+        Menu {
+            Button {
+                exclusion.updateKinds(for: app.bundleId, kinds: nil)
+            } label: {
+                if app.excludesAllKinds {
+                    Label("All types", systemImage: "checkmark")
+                } else {
+                    Text("All types")
+                }
+            }
+            Divider()
+            ForEach(Clip.Kind.allCases, id: \.self) { kind in
+                Button {
+                    toggleKind(kind, for: app)
+                } label: {
+                    let label = Self.kindLabel(kind)
+                    if !app.excludesAllKinds && app.excludes(kind) {
+                        Label(label, systemImage: "checkmark")
+                    } else {
+                        Text(label)
+                    }
+                }
+            }
+        } label: {
+            Text(kindSummary(for: app))
+                .font(.system(size: 12))
+        }
+        .fixedSize()
+        .pointer()
+        .accessibilityLabel(Text("Excluded types for \(app.displayName)"))
+        .accessibilityValue(Text(kindSummary(for: app)))
+    }
+
+    private var runningAppMenu: some View {
+        let excludedIds = Set(exclusion.apps.map(\.bundleId))
+        return Menu {
+            if exclusion.runningApps.isEmpty {
+                Text("No running apps")
+            } else {
+                ForEach(exclusion.runningApps) { app in
+                    Button {
+                        exclusion.addRunningApp(app)
+                    } label: {
+                        if excludedIds.contains(app.bundleId) {
+                            Label(app.displayName, systemImage: "checkmark")
+                        } else {
+                            Text(app.displayName)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Text("Running App")
+        }
+        .fixedSize()
+        .pointer()
+        .accessibilityLabel(Text("Add running app to exclusions"))
+    }
+
+    private func toggleKind(_ kind: Clip.Kind, for app: ExcludedApp) {
+        var next: Set<Clip.Kind>
+        if app.excludesAllKinds {
+            next = [kind]
+        } else {
+            next = app.excludedKinds ?? []
+            if next.contains(kind) {
+                next.remove(kind)
+            } else {
+                next.insert(kind)
+            }
+        }
+        if next.isEmpty || next.count == Clip.Kind.allCases.count {
+            exclusion.updateKinds(for: app.bundleId, kinds: nil)
+        } else {
+            exclusion.updateKinds(for: app.bundleId, kinds: next)
+        }
+    }
+
+    private func kindSummary(for app: ExcludedApp) -> String {
+        guard let kinds = app.excludedKinds, !kinds.isEmpty, !app.excludesAllKinds else {
+            return String(localized: "All types")
+        }
+        if kinds.count == 1, let only = kinds.first {
+            return Self.kindLabel(only)
+        }
+        return String(localized: "\(kinds.count) types")
+    }
+
+    private static func kindLabel(_ kind: Clip.Kind) -> String {
+        switch kind {
+        case .text: return String(localized: "Text")
+        case .richtext: return String(localized: "Rich Text")
+        case .code: return String(localized: "Code")
+        case .url: return String(localized: "URLs")
+        case .colour: return String(localized: "Colours")
+        case .image: return String(localized: "Images")
+        case .file: return String(localized: "Files")
+        }
     }
 
     // MARK: About

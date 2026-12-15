@@ -8,7 +8,7 @@ import PanoStore
 public actor CaptureEngine {
     private let store: Store
     private let interval: Duration
-    private var excludedBundleIds: Set<String>
+    private var exclusions: [String: ExcludedApp]
     private var lastChangeCount: Int
     private var task: Task<Void, Never>?
     private var paused = false
@@ -18,17 +18,36 @@ public actor CaptureEngine {
 
     public init(
         store: Store,
-        excludedBundleIds: Set<String> = [],
+        exclusions: [ExcludedApp] = [],
         interval: Duration = .milliseconds(500)
     ) {
         self.store = store
-        self.excludedBundleIds = excludedBundleIds
+        self.exclusions = Dictionary(
+            exclusions.map { ($0.bundleId, $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
         self.interval = interval
         self.lastChangeCount = NSPasteboard.general.changeCount
     }
 
+    public init(
+        store: Store,
+        excludedBundleIds: Set<String>,
+        interval: Duration = .milliseconds(500)
+    ) {
+        self.init(
+            store: store,
+            exclusions: excludedBundleIds.map { ExcludedApp(bundleId: $0, displayName: $0) },
+            interval: interval
+        )
+    }
+
+    public func setExclusions(_ apps: [ExcludedApp]) {
+        exclusions = Dictionary(apps.map { ($0.bundleId, $0) }, uniquingKeysWith: { _, latest in latest })
+    }
+
     public func setExcludedBundleIds(_ ids: Set<String>) {
-        excludedBundleIds = ids
+        setExclusions(ids.map { ExcludedApp(bundleId: $0, displayName: $0) })
     }
 
     /// While paused, the loop keeps running but records nothing; new copies are ignored until
@@ -83,8 +102,10 @@ public actor CaptureEngine {
         lastChangeCount = change
 
         guard let input = Self.read(pb) else { return nil }
-        if let bundle = input.sourceBundleId, excludedBundleIds.contains(bundle) { return nil }
+        let rule = input.sourceBundleId.flatMap { exclusions[$0] }
+        if let rule, rule.excludesAllKinds { return nil }
         guard let capture = CaptureBuilder.build(input, maskSecrets: maskSecrets) else { return nil }
+        if let rule, rule.excludes(capture.kind) { return nil }
         guard let id = try? await store.insert(capture) else { return nil }
         scheduleOCR(for: capture, id: id)
         onChange?()
