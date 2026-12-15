@@ -448,6 +448,7 @@ private func text(_ s: String, appId: String? = nil, appName: String? = nil) -> 
     let richPayload = await model.payload(for: id, utis: RichPreview.utis)
     #expect(richPayload.map(\.uti) == ["public.rtf"])
     #expect(richPayload.map(\.data) == [rtfData])
-    #expect(await ClipDrag.payload(id, "public.png") == pngBlob)
-    #expect(await ClipDrag.payload(id, "public.jpeg") == nil)
+    // Through the store, not the ClipDrag static: parallel tests overwrite that closure.
+    #expect(try await store.firstPayload(of: id, uti: "public.png")?.data == pngBlob)
+    #expect(try await store.firstPayload(of: id, uti: "public.jpeg") == nil)
 }
