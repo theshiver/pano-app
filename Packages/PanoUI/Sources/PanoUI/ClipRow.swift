@@ -34,7 +34,7 @@ struct ClipRow: View {
                 Image(systemName: "pin.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(Theme.brandAccent)
-                    .accessibilityLabel("pinned")
+                    .accessibilityLabel(String(localized: "pinned", bundle: .module))
             }
             if let quickRank {
                 Text("⌘\(quickRank)")
@@ -83,15 +83,15 @@ struct ClipRow: View {
 
     private var placeholder: String {
         switch item.kind {
-        case .image: return "Image"
-        case .file: return "File"
+        case .image: return String(localized: "Image", bundle: .module)
+        case .file: return String(localized: "File", bundle: .module)
         default: return ""
         }
     }
 
     private var metadata: String {
         var parts: [String] = []
-        if item.isMasked { parts.append("not stored") }
+        if item.isMasked { parts.append(String(localized: "not stored", bundle: .module)) }
         if showLanguage, item.kind == .code, let language = PreviewCache.shared.language(for: item) {
             parts.append(language.rawValue)
         }
@@ -102,7 +102,8 @@ struct ClipRow: View {
     }
 
     private var accessibilityText: String {
-        "\(item.kind.rawValue), \(item.isMasked ? "hidden" : (item.content ?? placeholder)), \(metadata)"
+        let contentText = item.isMasked ? String(localized: "hidden", bundle: .module) : (item.content ?? placeholder)
+        return "\(Self.kindDisplayName(item.kind)), \(contentText), \(metadata)"
     }
 
     @ViewBuilder private var kindBadge: some View {
@@ -139,13 +140,25 @@ struct ClipRow: View {
         }
     }
 
-    static func age(_ date: Date) -> String {
-        let seconds = Int(Date().timeIntervalSince(date))
+    nonisolated static func kindDisplayName(_ kind: ClipKind, locale: Locale = .current) -> String {
+        switch kind {
+        case .text: return String(localized: "text", bundle: .module, locale: locale)
+        case .url: return String(localized: "url", bundle: .module, locale: locale)
+        case .image: return String(localized: "image", bundle: .module, locale: locale)
+        case .file: return String(localized: "file", bundle: .module, locale: locale)
+        case .colour: return String(localized: "colour", bundle: .module, locale: locale)
+        case .code: return String(localized: "code", bundle: .module, locale: locale)
+        case .richtext: return String(localized: "rich text", bundle: .module, locale: locale)
+        }
+    }
+
+    nonisolated static func age(_ date: Date, relativeTo now: Date = Date(), locale: Locale = .current) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(date)))
         switch seconds {
-        case ..<60: return "now"
-        case ..<3600: return "\(seconds / 60)m"
-        case ..<86400: return "\(seconds / 3600)h"
-        default: return "\(seconds / 86400)d"
+        case ..<60: return String(localized: "now", bundle: .module, locale: locale)
+        case ..<3600: return String(localized: "\(seconds / 60)m", bundle: .module, locale: locale)
+        case ..<86400: return String(localized: "\(seconds / 3600)h", bundle: .module, locale: locale)
+        default: return String(localized: "\(seconds / 86400)d", bundle: .module, locale: locale)
         }
     }
 }

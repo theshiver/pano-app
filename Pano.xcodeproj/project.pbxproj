@@ -17,6 +17,7 @@
 		A0B4542367938D92CD49F5E9 /* UpdateService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B12E5250E96438C9FAF9A22 /* UpdateService.swift */; };
 		A6FB8047E604EDBCAC3E859E /* AutoPasteService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EBF72A1FDF51989AF1F90FB /* AutoPasteService.swift */; };
 		AA2D52B35E60623C8C1D24B9 /* PanoUI in Frameworks */ = {isa = PBXBuildFile; productRef = 8992C5DECD288DF58410A7C3 /* PanoUI */; };
+		B4C9E2A17F3D4B8091C5E6A2 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C8A3F1D29E4B5A7082D6F4B1 /* Localizable.xcstrings */; };
 		BDAFC0B4C1A158B9AEBEC12C /* PasteHintController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9F36AE05A7FC5F0C8652CA1 /* PasteHintController.swift */; };
 		C1847B4C8120C84E96B4AF1F /* PanoStore in Frameworks */ = {isa = PBXBuildFile; productRef = 6F9568E340008D408C1E2903 /* PanoStore */; };
 		D8FBD0161FA8AD0F8FDB5954 /* PanoTransforms in Frameworks */ = {isa = PBXBuildFile; productRef = C56539CEB87A16AEA90C5B55 /* PanoTransforms */; };
@@ -43,6 +44,7 @@
 		9B12E5250E96438C9FAF9A22 /* UpdateService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateService.swift; sourceTree = "<group>"; };
 		AF22A45DD1021A67EE7E2992 /* Pano.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pano.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B94400302E890E027583C578 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C8A3F1D29E4B5A7082D6F4B1 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		C9F36AE05A7FC5F0C8652CA1 /* PasteHintController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteHintController.swift; sourceTree = "<group>"; };
 		E539C75FB2DAFB03915621E8 /* ReviewPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPrompt.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -81,6 +83,7 @@
 				2EBF72A1FDF51989AF1F90FB /* AutoPasteService.swift */,
 				488F53709542ADC45AED374A /* DemoSeed.swift */,
 				270C2DEAC2E2FAF5ECBC43BE /* GlobalHotKey.swift */,
+				C8A3F1D29E4B5A7082D6F4B1 /* Localizable.xcstrings */,
 				707D3D9A586C284DAA7F2E30 /* OnboardingController.swift */,
 				2AA7E5789C48C705E6B1FDA2 /* PanelController.swift */,
 				168A8E4B981B98CCA2740F4B /* PanoApp.swift */,
@@ -155,8 +158,8 @@
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
-				Base,
 				en,
+				tr,
 			);
 			mainGroup = DE99606B32239831455A34F4;
 			minimizedProjectReferenceProxies = 1;
@@ -182,6 +185,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E0836501AEA113ACD3D26993 /* Assets.xcassets in Resources */,
+				B4C9E2A17F3D4B8091C5E6A2 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

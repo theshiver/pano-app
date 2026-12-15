@@ -300,9 +300,13 @@
                 try? FileManager.default.removeItem(at: tempDir)
                 NSWorkspace.shared.open(downloadsURL)
 
+                let installerName = downloadsURL.lastPathComponent
                 model.status = .openedInstaller(
                     release,
-                    message: "Opened \(downloadsURL.lastPathComponent). Drag Pano to Applications to finish updating."
+                    message: String(
+                        localized:
+                            "Opened \(installerName). Drag Pano to Applications to finish updating."
+                    )
                 )
                 onStatusChanged()
             } catch is CancellationError {
@@ -567,17 +571,17 @@
         var errorDescription: String? {
             switch self {
             case .invalidResponse:
-                return "Could not read release information from GitHub."
+                return String(localized: "Could not read release information from GitHub.")
             case .httpStatus(let code):
-                return "Update check failed (HTTP \(code))."
+                return String(localized: "Update check failed (HTTP \(code)).")
             case .mountFailed:
-                return "Could not open the downloaded disk image."
+                return String(localized: "Could not open the downloaded disk image.")
             case .invalidArchive:
-                return "The downloaded disk image did not contain Pano.app."
+                return String(localized: "The downloaded disk image did not contain Pano.app.")
             case .verificationFailed:
-                return "Update signature verification failed."
+                return String(localized: "Update signature verification failed.")
             case .installFailed:
-                return "Could not stage the new version for installation."
+                return String(localized: "Could not stage the new version for installation.")
             }
         }
     }

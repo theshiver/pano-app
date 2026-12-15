@@ -27,8 +27,8 @@ struct PinboardRail: View {
             .buttonStyle(.plain)
             .focusable(false)
             .pointer()
-            .help("New pinboard")
-            .accessibilityLabel("New pinboard")
+            .help(String(localized: "New pinboard", bundle: .module))
+            .accessibilityLabel(String(localized: "New pinboard", bundle: .module))
             .popover(isPresented: $creating) {
                 NewPinboardForm(
                     onCreate: { name, colour, icon in
@@ -66,10 +66,12 @@ struct PinboardRail: View {
         .focusable(false)
         .pointer()
         .help(board.name)
-        .accessibilityLabel("Pinboard \(board.name)")
+        .accessibilityLabel(String(localized: "Pinboard \(board.name)", bundle: .module))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .contextMenu {
-            Button("Delete “\(board.name)”", role: .destructive) { model.deletePinboard(board.id) }
+            Button(String(localized: "Delete “\(board.name)”", bundle: .module), role: .destructive) {
+                model.deletePinboard(board.id)
+            }
         }
         .dropDestination(for: ClipDrag.self) { drags, _ in
             for drag in drags { model.addClip(drag.id, toPinboard: board.id) }
@@ -89,7 +91,7 @@ private struct NewPinboardForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("Name", text: $name)
+            TextField(String(localized: "Name", bundle: .module), text: $name)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(submit)
             HStack(spacing: 6) {
@@ -104,7 +106,7 @@ private struct NewPinboardForm: View {
                     }
                     .buttonStyle(.plain)
                     .pointer()
-                    .accessibilityLabel("Colour \(c)")
+                    .accessibilityLabel(String(localized: "Colour \(c)", bundle: .module))
                     .accessibilityAddTraits(colour == c ? [.isSelected] : [])
                 }
             }
@@ -122,16 +124,16 @@ private struct NewPinboardForm: View {
                     }
                     .buttonStyle(.plain)
                     .pointer()
-                    .accessibilityLabel("Icon \(i)")
+                    .accessibilityLabel(String(localized: "Icon \(i)", bundle: .module))
                     .accessibilityAddTraits(icon == i ? [.isSelected] : [])
                 }
             }
             HStack {
-                Button("Cancel", role: .cancel, action: onCancel)
+                Button(String(localized: "Cancel", bundle: .module), role: .cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
                     .pointer()
                 Spacer()
-                Button("Create", action: submit)
+                Button(String(localized: "Create", bundle: .module), action: submit)
                     .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                     .pointer()

@@ -11,7 +11,7 @@ struct AppRail: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(spacing: 8) {
-                railButton(label: "All apps", isSelected: selectedAppId == nil) {
+                railButton(label: String(localized: "All apps", bundle: .module), isSelected: selectedAppId == nil) {
                     select(nil)
                 } icon: {
                     Image(systemName: "square.grid.2x2")

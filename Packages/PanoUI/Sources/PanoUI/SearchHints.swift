@@ -11,28 +11,29 @@ struct SearchHints: View {
     static let hints = ["type:code", "app:xcode", ">7d", "pinned:", "type:image", "<2h"]
 
     var body: some View {
-        HStack(spacing: 0) {
-            Text("Search  ")
-            Text("try ")
-            Text(Self.hints[index])
-                .id(index)
-                .transition(
-                    reduceMotion
-                        ? .opacity
-                        : .asymmetric(
-                            insertion: .move(edge: .bottom).combined(with: .opacity),
-                            removal: .move(edge: .top).combined(with: .opacity)))
-        }
-        .font(Theme.searchFont)
-        .foregroundStyle(Theme.secondary(scheme).opacity(0.7))
-        .clipped()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)  // the field's own accessibility label covers it
-        .task {
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(3))
-                withAnimation(.easeInOut(duration: 0.35)) { index = (index + 1) % Self.hints.count }
+        Text(Self.placeholder(for: Self.hints[index]))
+            .id(index)
+            .transition(
+                reduceMotion
+                    ? .opacity
+                    : .asymmetric(
+                        insertion: .move(edge: .bottom).combined(with: .opacity),
+                        removal: .move(edge: .top).combined(with: .opacity))
+            )
+            .font(Theme.searchFont)
+            .foregroundStyle(Theme.secondary(scheme).opacity(0.7))
+            .clipped()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)  // the field's own accessibility label covers it
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(3))
+                    withAnimation(.easeInOut(duration: 0.35)) { index = (index + 1) % Self.hints.count }
+                }
             }
-        }
+    }
+
+    nonisolated static func placeholder(for hint: String, locale: Locale = .current) -> String {
+        String(localized: "Search  try \(hint)", bundle: .module, locale: locale)
     }
 }
