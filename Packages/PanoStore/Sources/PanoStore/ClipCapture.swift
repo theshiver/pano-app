@@ -9,7 +9,6 @@ public struct ClipCapture: Sendable {
     public var representations: [Representation]
     public var sourceBundleId: String?
     public var sourceName: String?
-    public var language: String?
     public var sensitivity: Clip.Sensitivity
     public var isMasked: Bool
 
@@ -28,7 +27,6 @@ public struct ClipCapture: Sendable {
         representations: [Representation],
         sourceBundleId: String? = nil,
         sourceName: String? = nil,
-        language: String? = nil,
         sensitivity: Clip.Sensitivity = .none,
         isMasked: Bool = false
     ) {
@@ -37,7 +35,6 @@ public struct ClipCapture: Sendable {
         self.representations = representations
         self.sourceBundleId = sourceBundleId
         self.sourceName = sourceName
-        self.language = language
         self.sensitivity = sensitivity
         self.isMasked = isMasked
     }
