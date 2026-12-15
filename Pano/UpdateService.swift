@@ -325,9 +325,13 @@
                 try? FileManager.default.removeItem(at: tempDir)
                 NSWorkspace.shared.open(downloadsURL)
 
+                let installerName = downloadsURL.lastPathComponent
                 model.status = .openedInstaller(
                     release,
-                    message: "Opened \(downloadsURL.lastPathComponent). Drag Pano to Applications to finish updating."
+                    message: String(
+                        localized:
+                            "Opened \(installerName). Drag Pano to Applications to finish updating."
+                    )
                 )
                 onStatusChanged()
             } catch is CancellationError {
@@ -566,65 +570,72 @@
             if let updateError = error as? UpdateError {
                 switch updateError {
                 case .invalidResponse:
-                    return "Could not read update information from GitHub. Try again later."
+                    return String(localized: "Could not read update information from GitHub. Try again later.")
                 case .httpStatus(let code):
                     switch code {
                     case 403, 429:
-                        return "GitHub temporarily limited update checks. Try again in a few minutes."
+                        return String(
+                            localized: "GitHub temporarily limited update checks. Try again in a few minutes.")
                     case 404:
-                        return "No release was found on GitHub. Open Releases to check manually."
+                        return String(localized: "No release was found on GitHub. Open Releases to check manually.")
                     case 500..<600:
-                        return "GitHub is temporarily unavailable. Try again in a few minutes."
+                        return String(localized: "GitHub is temporarily unavailable. Try again in a few minutes.")
                     default:
-                        return "Could not reach GitHub for updates. Try again later."
+                        return String(localized: "Could not reach GitHub for updates. Try again later.")
                     }
                 case .mountFailed:
-                    return "Could not open the downloaded update. Try again or download it from Releases."
+                    return String(
+                        localized: "Could not open the downloaded update. Try again or download it from Releases.")
                 case .invalidArchive:
-                    return "The downloaded update appears incomplete. Try again or download it from Releases."
+                    return String(
+                        localized: "The downloaded update appears incomplete. Try again or download it from Releases.")
                 case .verificationFailed:
-                    return "Could not verify the downloaded update. Try again or download it from Releases."
+                    return String(
+                        localized: "Could not verify the downloaded update. Try again or download it from Releases.")
                 case .installFailed:
-                    return "Could not finish installing the update. Try again or download it from Releases."
+                    return String(
+                        localized: "Could not finish installing the update. Try again or download it from Releases.")
                 }
             }
 
             if let urlError = error as? URLError {
                 switch urlError.code {
                 case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
-                    return "You appear to be offline. Connect to the internet and try again."
+                    return String(localized: "You appear to be offline. Connect to the internet and try again.")
                 case .timedOut:
-                    return "The connection timed out. Check your internet connection and try again."
+                    return String(localized: "The connection timed out. Check your internet connection and try again.")
                 case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
-                    return "Could not reach GitHub. Check your internet connection and try again."
+                    return String(localized: "Could not reach GitHub. Check your internet connection and try again.")
                 case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
                     .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid:
-                    return "Could not establish a secure connection to GitHub."
+                    return String(localized: "Could not establish a secure connection to GitHub.")
                 default:
                     return context == .check
-                        ? "Could not check for updates right now. Try again later."
-                        : "Could not download the update right now. Try again or open Releases."
+                        ? String(localized: "Could not check for updates right now. Try again later.")
+                        : String(localized: "Could not download the update right now. Try again or open Releases.")
                 }
             }
 
             if error is DecodingError {
-                return "Could not read update information from GitHub. Try again later."
+                return String(localized: "Could not read update information from GitHub. Try again later.")
             }
 
             if let cocoaError = error as? CocoaError {
                 switch cocoaError.code {
                 case .fileWriteOutOfSpace:
-                    return "There is not enough free disk space to install the update."
+                    return String(localized: "There is not enough free disk space to install the update.")
                 case .fileWriteNoPermission, .fileReadNoPermission:
-                    return "Pano does not have permission to save the update. Download it from Releases instead."
+                    return String(
+                        localized:
+                            "Pano does not have permission to save the update. Download it from Releases instead.")
                 default:
                     break
                 }
             }
 
             return context == .check
-                ? "Could not check for updates right now. Try again later."
-                : "Could not install the update right now. Try again or open Releases."
+                ? String(localized: "Could not check for updates right now. Try again later.")
+                : String(localized: "Could not install the update right now. Try again or open Releases.")
         }
     }
 

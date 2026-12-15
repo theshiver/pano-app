@@ -1,0 +1,587 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ is already excluded." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ zaten hariç tutuluyor."
+          }
+        }
+      }
+    },
+    "%lld apps were already excluded." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld uygulama zaten hariç tutuluyordu."
+          }
+        }
+      }
+    },
+    "%lld items could not be excluded (missing bundle identifier)." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld öğe hariç tutulamadı (paket tanımlayıcısı yok)."
+          }
+        }
+      }
+    },
+    "1 item could not be excluded (missing bundle identifier)." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 öğe hariç tutulamadı (paket tanımlayıcısı yok)."
+          }
+        }
+      }
+    },
+    "Added %lld apps." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld uygulama eklendi."
+          }
+        }
+      }
+    },
+    "Added 1 app." : {
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 uygulama eklendi."
+          }
+        }
+      }
+    },
+    "All Unpinned…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All Unpinned…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sabitlenmemiş Tümünü…"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vazgeç"
+          }
+        }
+      }
+    },
+    "Check for Updates…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check for Updates…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncellemeleri Denetle…"
+          }
+        }
+      }
+    },
+    "Clear" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Temizle"
+          }
+        }
+      }
+    },
+    "Clear clipboard history?" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear clipboard history?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano geçmişi temizlensin mi?"
+          }
+        }
+      }
+    },
+    "Clear History" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear History"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Geçmişi Temizle"
+          }
+        }
+      }
+    },
+    "Could not check for updates right now. Try again later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Şu anda güncellemeler denetlenemedi. Daha sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Could not download the update right now. Try again or open Releases." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncelleme şu anda indirilemedi. Yeniden deneyin veya Sürümler sayfasını açın."
+          }
+        }
+      }
+    },
+    "Could not establish a secure connection to GitHub." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub ile güvenli bağlantı kurulamadı."
+          }
+        }
+      }
+    },
+    "Could not finish installing the update. Try again or download it from Releases." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncellemenin yüklenmesi tamamlanamadı. Yeniden deneyin veya Sürümler sayfasından indirin."
+          }
+        }
+      }
+    },
+    "Could not install the update right now. Try again or open Releases." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncelleme şu anda yüklenemedi. Yeniden deneyin veya Sürümler sayfasını açın."
+          }
+        }
+      }
+    },
+    "Could not open the downloaded update. Try again or download it from Releases." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İndirilen güncelleme açılamadı. Yeniden deneyin veya Sürümler sayfasından indirin."
+          }
+        }
+      }
+    },
+    "Could not reach GitHub for updates. Try again later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncellemeler için GitHub'a ulaşılamadı. Daha sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Could not reach GitHub. Check your internet connection and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub'a ulaşılamadı. İnternet bağlantınızı denetleyip yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Could not read update information from GitHub. Try again later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncelleme bilgisi GitHub'dan okunamadı. Daha sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Could not verify the downloaded update. Try again or download it from Releases." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İndirilen güncelleme doğrulanamadı. Yeniden deneyin veya Sürümler sayfasından indirin."
+          }
+        }
+      }
+    },
+    "Exclude" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exclude"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hariç Tut"
+          }
+        }
+      }
+    },
+    "GitHub is temporarily unavailable. Try again in a few minutes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub geçici olarak kullanılamıyor. Birkaç dakika sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "GitHub temporarily limited update checks. Try again in a few minutes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub güncelleme denetimlerini geçici olarak sınırladı. Birkaç dakika sonra yeniden deneyin."
+          }
+        }
+      }
+    },
+    "Last 15 Minutes" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last 15 Minutes"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son 15 Dakika"
+          }
+        }
+      }
+    },
+    "Last Hour" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last Hour"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son 1 Saat"
+          }
+        }
+      }
+    },
+    "No release was found on GitHub. Open Releases to check manually." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub'da sürüm bulunamadı. Elle denetlemek için Sürümleri Aç'ı kullanın."
+          }
+        }
+      }
+    },
+    "Open Pano" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Pano"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano'yu Aç"
+          }
+        }
+      }
+    },
+    "Opened %@. Drag Pano to Applications to finish updating." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened %@. Drag Pano to Applications to finish updating."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ açıldı. Güncellemeyi tamamlamak için Pano'yu Uygulamalar klasörüne sürükleyin."
+          }
+        }
+      }
+    },
+    "Pano does not have permission to save the update. Download it from Releases instead." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano'nun güncellemeyi kaydetme izni yok. Bunun yerine Sürümler sayfasından indirin."
+          }
+        }
+      }
+    },
+    "Pano Settings" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano Settings"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano Ayarları"
+          }
+        }
+      }
+    },
+    "Pano — paused" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano — paused"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano — duraklatıldı"
+          }
+        }
+      }
+    },
+    "Pause capture" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pause capture"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yakalamayı duraklat"
+          }
+        }
+      }
+    },
+    "Quit Pano" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quit Pano"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano'dan Çık"
+          }
+        }
+      }
+    },
+    "Rate on App Store…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rate on App Store…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App Store'da Değerlendir…"
+          }
+        }
+      }
+    },
+    "Settings…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Settings…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ayarlar…"
+          }
+        }
+      }
+    },
+    "The connection timed out. Check your internet connection and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bağlantı zaman aşımına uğradı. İnternet bağlantınızı denetleyip yeniden deneyin."
+          }
+        }
+      }
+    },
+    "The downloaded update appears incomplete. Try again or download it from Releases." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "İndirilen güncelleme eksik görünüyor. Yeniden deneyin veya Sürümler sayfasından indirin."
+          }
+        }
+      }
+    },
+    "There is not enough free disk space to install the update." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncellemeyi yüklemek için yeterli boş disk alanı yok."
+          }
+        }
+      }
+    },
+    "This deletes all unpinned items. Pinned items are kept. This cannot be undone." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This deletes all unpinned items. Pinned items are kept. This cannot be undone."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sabitlenmemiş tüm öğeler silinir. Sabitlenmiş öğeler korunur. Bu işlem geri alınamaz."
+          }
+        }
+      }
+    },
+    "Update Available (v%@)…" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Available (v%@)…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Güncelleme Mevcut (v%@)…"
+          }
+        }
+      }
+    },
+    "You appear to be offline. Connect to the internet and try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Çevrimdışı görünüyorsunuz. İnternete bağlanıp yeniden deneyin."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

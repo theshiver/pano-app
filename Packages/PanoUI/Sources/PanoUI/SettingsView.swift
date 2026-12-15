@@ -86,7 +86,7 @@ public struct SettingsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 480, height: supportsAutoPaste ? 540 : 470)
+        .frame(width: 520, height: supportsAutoPaste ? 540 : 470)
         .onAppear {
             capturePaused = isCapturePaused()
             accessibilityGranted = isAccessibilityTrusted()
@@ -121,7 +121,8 @@ public struct SettingsView: View {
                             .font(.system(size: 11, weight: active ? .semibold : .medium))
                             .foregroundStyle(active ? Color.primary : Color.primary.opacity(0.68))
                     }
-                    .frame(width: 78)
+                    .padding(.horizontal, 10)
+                    .frame(minWidth: 78)
                     .padding(.vertical, 6)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -150,27 +151,40 @@ public struct SettingsView: View {
 
     private var general: some View {
         Form {
-            Section("Panel") {
-                LabeledContent("Open with") {
+            Section(String(localized: "Panel", bundle: .module)) {
+                LabeledContent(String(localized: "Open with", bundle: .module)) {
                     HotKeyRecorderField(display: prefs.hotKeyDisplay) { code, modifiers, display in
                         prefs.hotKeyCode = code
                         prefs.hotKeyModifiers = modifiers
                         prefs.hotKeyDisplay = display
                         onHotKeyChanged()
                     }
-                    .frame(width: 130, height: 22)
+                    .frame(minWidth: 130, idealWidth: 150)
+                    .frame(height: 22)
                 }
-                Picker("Appears", selection: $prefs.panelPosition) {
-                    Text("Near the cursor").tag(PanelPosition.nearCursor)
-                    Text("Centred on the active screen").tag(PanelPosition.activeScreenCentre)
-                }
-                Toggle("Launch Pano at login", isOn: toggle(\.launchAtLogin, onLaunchAtLoginChanged))
-                Toggle("Show icon in the menu bar", isOn: toggle(\.showMenuBarIcon, onMenuBarIconChanged))
-                if !prefs.showMenuBarIcon {
-                    note("Settings stay reachable from ⚙︎ in the panel's status bar; quit with ⌘Q from this window.")
+                Picker(String(localized: "Appears", bundle: .module), selection: $prefs.panelPosition) {
+                    Text(String(localized: "Near the cursor", bundle: .module)).tag(PanelPosition.nearCursor)
+                    Text(String(localized: "Centred on the active screen", bundle: .module)).tag(
+                        PanelPosition.activeScreenCentre)
                 }
                 Toggle(
-                    "Pause clipboard capture",
+                    String(localized: "Launch Pano at login", bundle: .module),
+                    isOn: toggle(\.launchAtLogin, onLaunchAtLoginChanged)
+                )
+                Toggle(
+                    String(localized: "Show icon in the menu bar", bundle: .module),
+                    isOn: toggle(\.showMenuBarIcon, onMenuBarIconChanged)
+                )
+                if !prefs.showMenuBarIcon {
+                    note(
+                        String(
+                            localized:
+                                "Settings stay reachable from ⚙︎ in the panel's status bar; quit with ⌘Q from this window.",
+                            bundle: .module)
+                    )
+                }
+                Toggle(
+                    String(localized: "Pause clipboard capture", bundle: .module),
                     isOn: Binding(
                         get: { capturePaused },
                         set: {
@@ -182,8 +196,8 @@ public struct SettingsView: View {
             }
 
             if supportsAutoPaste {
-                Section("Pasting") {
-                    Toggle("Paste automatically on Return", isOn: $prefs.autoPaste)
+                Section(String(localized: "Pasting", bundle: .module)) {
+                    Toggle(String(localized: "Paste automatically on Return", bundle: .module), isOn: $prefs.autoPaste)
                     if prefs.autoPaste {
                         HStack(spacing: 8) {
                             Circle()
@@ -191,34 +205,51 @@ public struct SettingsView: View {
                                 .frame(width: 8, height: 8)
                             Text(
                                 accessibilityGranted
-                                    ? "Accessibility permission granted"
-                                    : "Accessibility permission needed in System Settings"
+                                    ? String(localized: "Accessibility permission granted", bundle: .module)
+                                    : String(
+                                        localized: "Accessibility permission needed in System Settings",
+                                        bundle: .module)
                             )
                             .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                             Spacer()
-                            Link("Setup guide (macOS 15–27)", destination: Self.autoPasteGuideURL)
-                                .font(.system(size: 11.5))
-                                .pointer()
+                            Link(
+                                String(localized: "Setup guide (macOS 15–27)", bundle: .module),
+                                destination: Self.autoPasteGuideURL
+                            )
+                            .font(.system(size: 11.5))
+                            .pointer()
                         }
                         if !accessibilityGranted {
                             HStack(spacing: 8) {
-                                Button("Open System Settings…", action: onOpenAccessibilitySettings).pointer()
-                                Button("Show Pano in Finder", action: onRevealAppInFinder).pointer()
+                                Button(
+                                    String(localized: "Open System Settings…", bundle: .module),
+                                    action: onOpenAccessibilitySettings
+                                ).pointer()
+                                Button(
+                                    String(localized: "Show Pano in Finder", bundle: .module),
+                                    action: onRevealAppInFinder
+                                ).pointer()
                             }
                             note(
-                                "Add Pano under Privacy & Security → Accessibility (and confirm any device control prompt on macOS 27.3+) so Return sends ⌘V directly."
+                                String(
+                                    localized:
+                                        "Add Pano under Privacy & Security → Accessibility (and confirm any device control prompt on macOS 27.3+) so Return sends ⌘V directly.",
+                                    bundle: .module)
                             )
                         }
                     }
                 }
             }
 
-            Section("Content") {
-                Toggle("Highlight code", isOn: toggle(\.highlightCode, onHighlightChanged))
+            Section(String(localized: "Content", bundle: .module)) {
+                Toggle(
+                    String(localized: "Highlight code", bundle: .module),
+                    isOn: toggle(\.highlightCode, onHighlightChanged)
+                )
                 if prefs.highlightCode {
                     Picker(
-                        "Theme",
+                        String(localized: "Theme", bundle: .module),
                         selection: Binding(
                             get: { prefs.syntaxTheme },
                             set: {
@@ -231,10 +262,21 @@ public struct SettingsView: View {
                         }
                     }
                 }
-                Toggle("Render Markdown", isOn: $prefs.renderMarkdown)
-                note("Markdown clips open formatted; ⇧⏎ still copies the raw text.")
-                Toggle("Read text in images", isOn: toggle(\.ocrEnabled, onOCRChanged))
-                note("Makes screenshots searchable. Uses macOS Vision on your Mac; nothing leaves it.")
+                Toggle(String(localized: "Render Markdown", bundle: .module), isOn: $prefs.renderMarkdown)
+                note(
+                    String(
+                        localized: "Markdown clips open formatted; ⇧⏎ still copies the raw text.",
+                        bundle: .module)
+                )
+                Toggle(
+                    String(localized: "Read text in images", bundle: .module),
+                    isOn: toggle(\.ocrEnabled, onOCRChanged)
+                )
+                note(
+                    String(
+                        localized: "Makes screenshots searchable. Uses macOS Vision on your Mac; nothing leaves it.",
+                        bundle: .module)
+                )
             }
         }
         .formStyle(.grouped)
@@ -242,15 +284,28 @@ public struct SettingsView: View {
 
     // MARK: History
 
-    private static let keepOptions: [(days: Int, label: String)] = [
-        (1, "1 day"), (7, "1 week"), (30, "1 month"), (90, "3 months"), (365, "1 year"),
-    ]
+    private static let keepDayOptions = [1, 7, 30, 90, 365]
+
+    nonisolated static func retentionDaysLabel(_ days: Int, bundle: Bundle = .module) -> String {
+        switch days {
+        case 1: return String(localized: "\(1) days", bundle: bundle)
+        case 7: return String(localized: "\(1) weeks", bundle: bundle)
+        case 30: return String(localized: "\(1) months", bundle: bundle)
+        case 90: return String(localized: "\(3) months", bundle: bundle)
+        case 365: return String(localized: "\(1) years", bundle: bundle)
+        default: return String(localized: "\(days) days", bundle: bundle)
+        }
+    }
+
+    nonisolated static func retentionHoursLabel(_ hours: Int, bundle: Bundle = .module) -> String {
+        String(localized: "\(hours) hours", bundle: bundle)
+    }
 
     private var history: some View {
         Form {
-            Section("Retention") {
+            Section(String(localized: "Retention", bundle: .module)) {
                 Picker(
-                    "Keep text & links for",
+                    String(localized: "Keep text & links for", bundle: .module),
                     selection: Binding(
                         get: { prefs.retentionOtherDays },
                         set: {
@@ -258,15 +313,15 @@ public struct SettingsView: View {
                             onRetentionChanged()
                         })
                 ) {
-                    ForEach(Self.keepOptions, id: \.days) { option in
-                        Text(option.label).tag(option.days)
+                    ForEach(Self.keepDayOptions, id: \.self) { days in
+                        Text(Self.retentionDaysLabel(days)).tag(days)
                     }
-                    if !Self.keepOptions.contains(where: { $0.days == prefs.retentionOtherDays }) {
-                        Text("\(prefs.retentionOtherDays) days").tag(prefs.retentionOtherDays)
+                    if !Self.keepDayOptions.contains(prefs.retentionOtherDays) {
+                        Text(Self.retentionDaysLabel(prefs.retentionOtherDays)).tag(prefs.retentionOtherDays)
                     }
                 }
                 Picker(
-                    "Keep images for",
+                    String(localized: "Keep images for", bundle: .module),
                     selection: Binding(
                         get: { prefs.retentionImageDays },
                         set: {
@@ -274,22 +329,31 @@ public struct SettingsView: View {
                             onRetentionChanged()
                         })
                 ) {
-                    ForEach(Self.keepOptions, id: \.days) { option in
-                        Text(option.label).tag(option.days)
+                    ForEach(Self.keepDayOptions, id: \.self) { days in
+                        Text(Self.retentionDaysLabel(days)).tag(days)
                     }
-                    if !Self.keepOptions.contains(where: { $0.days == prefs.retentionImageDays }) {
-                        Text("\(prefs.retentionImageDays) days").tag(prefs.retentionImageDays)
+                    if !Self.keepDayOptions.contains(prefs.retentionImageDays) {
+                        Text(Self.retentionDaysLabel(prefs.retentionImageDays)).tag(prefs.retentionImageDays)
                     }
                 }
-                note("Older items are swept automatically. Pinned items and anything on a pinboard are kept forever.")
+                note(
+                    String(
+                        localized:
+                            "Older items are swept automatically. Pinned items and anything on a pinboard are kept forever.",
+                        bundle: .module)
+                )
             }
 
-            Section("Cleanup") {
+            Section(String(localized: "Cleanup", bundle: .module)) {
                 HStack(spacing: 10) {
-                    Button("Clear Last Hour", action: onClearLastHour).pointer()
-                    Button("Clear All Unpinned…", role: .destructive, action: onClearAllHistory).pointer()
+                    Button(String(localized: "Clear Last Hour", bundle: .module), action: onClearLastHour).pointer()
+                    Button(
+                        String(localized: "Clear All Unpinned…", bundle: .module),
+                        role: .destructive,
+                        action: onClearAllHistory
+                    ).pointer()
                 }
-                Button("Reset inline tips & copy hint") {
+                Button(String(localized: "Reset inline tips & copy hint", bundle: .module)) {
                     prefs.copyHintDismissed = false
                     prefs.ocrTipDismissed = false
                     prefs.transformTipDismissed = false
@@ -306,10 +370,13 @@ public struct SettingsView: View {
 
     private var privacy: some View {
         Form {
-            Section("Secrets") {
-                Toggle("Hide things that look like secrets", isOn: toggle(\.maskSecrets, onMaskSecretsChanged))
+            Section(String(localized: "Secrets", bundle: .module)) {
+                Toggle(
+                    String(localized: "Hide things that look like secrets", bundle: .module),
+                    isOn: toggle(\.maskSecrets, onMaskSecretsChanged)
+                )
                 Picker(
-                    "Delete detected secrets after",
+                    String(localized: "Delete detected secrets after", bundle: .module),
                     selection: Binding(
                         get: { prefs.retentionSecretHours },
                         set: {
@@ -318,19 +385,27 @@ public struct SettingsView: View {
                         })
                 ) {
                     ForEach(Self.secretHourOptions, id: \.self) { hours in
-                        Text("\(hours) hour\(hours == 1 ? "" : "s")").tag(hours)
+                        Text(Self.retentionHoursLabel(hours)).tag(hours)
                     }
                     if !Self.secretHourOptions.contains(prefs.retentionSecretHours) {
-                        Text("\(prefs.retentionSecretHours) hours").tag(prefs.retentionSecretHours)
+                        Text(Self.retentionHoursLabel(prefs.retentionSecretHours)).tag(prefs.retentionSecretHours)
                     }
                 }
                 note(
-                    "API keys, tokens, card and IBAN numbers are masked in the list. Rule-based and strictly on-device."
+                    String(
+                        localized:
+                            "API keys, tokens, card and IBAN numbers are masked in the list. Rule-based and strictly on-device.",
+                        bundle: .module)
                 )
             }
-            Section("Excluded apps") {
+            Section(String(localized: "Excluded apps", bundle: .module)) {
                 if exclusion.apps.isEmpty {
-                    note("Nothing copied from an excluded app is ever recorded. Add your password manager here.")
+                    note(
+                        String(
+                            localized:
+                                "Nothing copied from an excluded app is ever recorded. Add your password manager here.",
+                            bundle: .module)
+                    )
                 } else {
                     ForEach(exclusion.apps) { app in
                         excludedAppRow(app)
@@ -338,9 +413,9 @@ public struct SettingsView: View {
                 }
                 HStack(spacing: 8) {
                     runningAppMenu
-                    Button("Browse…") { exclusion.add() }
+                    Button(String(localized: "Browse…", bundle: .module)) { exclusion.add() }
                         .pointer()
-                        .accessibilityLabel(Text("Browse for apps to exclude"))
+                        .accessibilityLabel(Text(String(localized: "Browse for apps to exclude", bundle: .module)))
                 }
                 if let feedback = exclusion.feedbackMessage, !feedback.isEmpty {
                     note(feedback)
@@ -370,7 +445,7 @@ public struct SettingsView: View {
             }
             .buttonStyle(.borderless)
             .pointer()
-            .accessibilityLabel(Text("Remove \(app.displayName)"))
+            .accessibilityLabel(Text(String(localized: "Remove \(app.displayName)", bundle: .module)))
         }
     }
 
@@ -380,9 +455,9 @@ public struct SettingsView: View {
                 exclusion.updateKinds(for: app.bundleId, kinds: nil)
             } label: {
                 if app.excludesAllKinds {
-                    Label("All types", systemImage: "checkmark")
+                    Label(String(localized: "All types", bundle: .module), systemImage: "checkmark")
                 } else {
-                    Text("All types")
+                    Text(String(localized: "All types", bundle: .module))
                 }
             }
             Divider()
@@ -404,7 +479,7 @@ public struct SettingsView: View {
         }
         .fixedSize()
         .pointer()
-        .accessibilityLabel(Text("Excluded types for \(app.displayName)"))
+        .accessibilityLabel(Text(String(localized: "Excluded types for \(app.displayName)", bundle: .module)))
         .accessibilityValue(Text(kindSummary(for: app)))
     }
 
@@ -412,7 +487,7 @@ public struct SettingsView: View {
         let excludedIds = Set(exclusion.apps.map(\.bundleId))
         return Menu {
             if exclusion.runningApps.isEmpty {
-                Text("No running apps")
+                Text(String(localized: "No running apps", bundle: .module))
             } else {
                 ForEach(exclusion.runningApps) { app in
                     Button {
@@ -427,11 +502,11 @@ public struct SettingsView: View {
                 }
             }
         } label: {
-            Text("Running App")
+            Text(String(localized: "Running App", bundle: .module))
         }
         .fixedSize()
         .pointer()
-        .accessibilityLabel(Text("Add running app to exclusions"))
+        .accessibilityLabel(Text(String(localized: "Add running app to exclusions", bundle: .module)))
     }
 
     private func toggleKind(_ kind: Clip.Kind, for app: ExcludedApp) {
@@ -455,23 +530,23 @@ public struct SettingsView: View {
 
     private func kindSummary(for app: ExcludedApp) -> String {
         guard let kinds = app.excludedKinds, !kinds.isEmpty, !app.excludesAllKinds else {
-            return String(localized: "All types")
+            return String(localized: "All types", bundle: .module)
         }
         if kinds.count == 1, let only = kinds.first {
             return Self.kindLabel(only)
         }
-        return String(localized: "\(kinds.count) types")
+        return String(localized: "\(kinds.count) types", bundle: .module)
     }
 
     private static func kindLabel(_ kind: Clip.Kind) -> String {
         switch kind {
-        case .text: return String(localized: "Text")
-        case .richtext: return String(localized: "Rich Text")
-        case .code: return String(localized: "Code")
-        case .url: return String(localized: "URLs")
-        case .colour: return String(localized: "Colours")
-        case .image: return String(localized: "Images")
-        case .file: return String(localized: "Files")
+        case .text: return String(localized: "Text", bundle: .module)
+        case .richtext: return String(localized: "Rich Text", bundle: .module)
+        case .code: return String(localized: "Code", bundle: .module)
+        case .url: return String(localized: "URLs", bundle: .module)
+        case .colour: return String(localized: "Colours", bundle: .module)
+        case .image: return String(localized: "Images", bundle: .module)
+        case .file: return String(localized: "Files", bundle: .module)
         }
     }
 
@@ -484,23 +559,32 @@ public struct SettingsView: View {
                     Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 64, height: 64)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Pano").font(.title2.bold())
-                        Text("Open-source clipboard manager for macOS").foregroundStyle(.secondary)
+                        Text(String(localized: "Open-source clipboard manager for macOS", bundle: .module))
+                            .foregroundStyle(.secondary)
                     }
                 }
-                LabeledContent("Version", value: Preferences.marketingVersion)
+                LabeledContent(String(localized: "Version", bundle: .module), value: Preferences.marketingVersion)
                 LabeledContent(
-                    "Distribution", value: supportsAutoPaste ? "Direct (Auto-Paste enabled)" : "Mac App Store")
-                LabeledContent("Developer", value: "Can Çetin")
-                LabeledContent("Licence", value: "MIT (Open Source)")
-                LabeledContent("Source") {
+                    String(localized: "Distribution", bundle: .module),
+                    value: supportsAutoPaste
+                        ? String(localized: "Direct (Auto-Paste enabled)", bundle: .module)
+                        : String(localized: "Mac App Store", bundle: .module)
+                )
+                LabeledContent(String(localized: "Developer", bundle: .module), value: "Can Çetin")
+                LabeledContent(
+                    String(localized: "Licence", bundle: .module),
+                    value: String(localized: "MIT (Open Source)", bundle: .module)
+                )
+                LabeledContent(String(localized: "Source", bundle: .module)) {
                     Link("github.com/theshiver/pano-app", destination: Self.githubURL).pointer()
                 }
-                LabeledContent("Website") {
-                    Link("pano-app.com", destination: Self.websiteURL).pointer()
+                LabeledContent(String(localized: "Website", bundle: .module)) {
+                    Link(String(localized: "pano-app.com", bundle: .module), destination: Self.websiteURL).pointer()
                 }
                 if !supportsAutoPaste {
-                    LabeledContent("App Store") {
-                        Link("Rate Pano", destination: Self.appStoreReviewURL).pointer()
+                    LabeledContent(String(localized: "App Store", bundle: .module)) {
+                        Link(String(localized: "Rate Pano", bundle: .module), destination: Self.appStoreReviewURL)
+                            .pointer()
                     }
                 }
             }
@@ -510,10 +594,18 @@ public struct SettingsView: View {
             Section {
                 if update != nil {
                     note(
-                        "Your clipboard data never leaves this Mac. No account, no sync, no telemetry. Only optional update checks contact GitHub."
+                        String(
+                            localized:
+                                "Your clipboard data never leaves this Mac. No account, no sync, no telemetry. Only optional update checks contact GitHub.",
+                            bundle: .module)
                     )
                 } else {
-                    note("Everything stays on this Mac. No account, no sync, no telemetry, no network access at all.")
+                    note(
+                        String(
+                            localized:
+                                "Everything stays on this Mac. No account, no sync, no telemetry, no network access at all.",
+                            bundle: .module)
+                    )
                 }
             }
         }
@@ -522,37 +614,39 @@ public struct SettingsView: View {
 
     @ViewBuilder
     private func updatesSection(_ update: UpdateModel) -> some View {
-        Section("Updates") {
+        Section(String(localized: "Updates", bundle: .module)) {
             switch update.status {
             case .idle:
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Current version: \(Preferences.marketingVersion)")
+                        Text(String(localized: "Current version: \(Preferences.marketingVersion)", bundle: .module))
                         if let checkedAt = update.lastCheckedAt {
-                            note("Last checked \(checkedAt.formatted(date: .abbreviated, time: .shortened))")
+                            let formatted = checkedAt.formatted(date: .abbreviated, time: .shortened)
+                            note(String(localized: "Last checked \(formatted)", bundle: .module))
                         }
                     }
                     Spacer()
-                    Button("Check for Updates") { update.checkNow() }
+                    Button(String(localized: "Check for Updates", bundle: .module)) { update.checkNow() }
                         .pointer()
                 }
             case .checking:
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Checking for updates…")
+                    Text(String(localized: "Checking for updates…", bundle: .module))
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Check for Updates") {}
+                    Button(String(localized: "Check for Updates", bundle: .module)) {}
                         .disabled(true)
                 }
             case .upToDate(let checkedAt):
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Pano \(Preferences.marketingVersion) is up to date")
-                        note("Last checked \(checkedAt.formatted(date: .abbreviated, time: .shortened))")
+                        Text(String(localized: "Pano \(Preferences.marketingVersion) is up to date", bundle: .module))
+                        let formatted = checkedAt.formatted(date: .abbreviated, time: .shortened)
+                        note(String(localized: "Last checked \(formatted)", bundle: .module))
                     }
                     Spacer()
-                    Button("Check for Updates") { update.checkNow() }
+                    Button(String(localized: "Check for Updates", bundle: .module)) { update.checkNow() }
                         .pointer()
                 }
             case .available(let release):
@@ -560,7 +654,7 @@ public struct SettingsView: View {
                     HStack(spacing: 6) {
                         Image(systemName: "arrow.up.circle.fill")
                             .foregroundStyle(Theme.accent)
-                        Text("Pano \(release.version) is available")
+                        Text(String(localized: "Pano \(release.version) is available", bundle: .module))
                             .fontWeight(.semibold)
                     }
                     if !release.notes.isEmpty {
@@ -576,12 +670,16 @@ public struct SettingsView: View {
                             )
                     }
                     HStack(spacing: 10) {
-                        Button(release.downloadURL != nil ? "Install & Relaunch" : "Download Update") {
+                        Button(
+                            release.downloadURL != nil
+                                ? String(localized: "Install & Relaunch", bundle: .module)
+                                : String(localized: "Download Update", bundle: .module)
+                        ) {
                             update.installAvailable()
                         }
                         .buttonStyle(.borderedProminent)
                         .pointer()
-                        Link("Release notes", destination: release.releasePageURL)
+                        Link(String(localized: "Release notes", bundle: .module), destination: release.releasePageURL)
                             .font(.system(size: 12))
                             .pointer()
                     }
@@ -593,18 +691,18 @@ public struct SettingsView: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        Text("Downloading Pano \(release.version)…")
+                        Text(String(localized: "Downloading Pano \(release.version)…", bundle: .module))
                         Spacer()
                         if let clampedProgress {
-                            Text("\(Int((clampedProgress * 100).rounded()))%")
+                            Text(String(localized: "\(Int((clampedProgress * 100).rounded()))%", bundle: .module))
                                 .font(.system(size: 12))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                                 .frame(minWidth: 34, alignment: .trailing)
                         }
-                        Button("Cancel") { update.cancelDownload() }
+                        Button(String(localized: "Cancel", bundle: .module)) { update.cancelDownload() }
                             .pointer()
-                            .accessibilityLabel("Cancel download")
+                            .accessibilityLabel(String(localized: "Cancel download", bundle: .module))
                     }
                     if let clampedProgress {
                         ProgressView(value: clampedProgress)
@@ -615,7 +713,7 @@ public struct SettingsView: View {
             case .installing(let release):
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Verifying and installing Pano \(release.version)…")
+                    Text(String(localized: "Verifying and installing Pano \(release.version)…", bundle: .module))
                         .foregroundStyle(.secondary)
                 }
             case .openedInstaller(let release, let message):
@@ -623,13 +721,13 @@ public struct SettingsView: View {
                     Text(message)
                         .font(.system(size: 12))
                     HStack(spacing: 10) {
-                        Button("Check for Updates") { update.checkNow() }
+                        Button(String(localized: "Check for Updates", bundle: .module)) { update.checkNow() }
                             .pointer()
-                            .accessibilityLabel("Check for updates")
-                        Button("Dismiss") { update.dismissOpenedInstaller() }
+                            .accessibilityLabel(String(localized: "Check for updates", bundle: .module))
+                        Button(String(localized: "Dismiss", bundle: .module)) { update.dismissOpenedInstaller() }
                             .pointer()
-                            .accessibilityLabel("Dismiss installer notice")
-                        Link("Release notes", destination: release.releasePageURL)
+                            .accessibilityLabel(String(localized: "Dismiss installer notice", bundle: .module))
+                        Link(String(localized: "Release notes", bundle: .module), destination: release.releasePageURL)
                             .font(.system(size: 12))
                             .pointer()
                     }
@@ -641,16 +739,17 @@ public struct SettingsView: View {
                         .foregroundStyle(.orange)
                     HStack(spacing: 10) {
                         if release != nil {
-                            Button("Retry Install") { update.installAvailable() }
+                            Button(String(localized: "Retry Install", bundle: .module)) { update.installAvailable() }
                                 .pointer()
-                                .accessibilityLabel("Retry installing update")
+                                .accessibilityLabel(String(localized: "Retry installing update", bundle: .module))
                         } else {
-                            Button("Try Again") { update.checkNow() }
+                            Button(String(localized: "Try Again", bundle: .module)) { update.checkNow() }
                                 .pointer()
-                                .accessibilityLabel("Try checking for updates again")
+                                .accessibilityLabel(
+                                    String(localized: "Try checking for updates again", bundle: .module))
                         }
                         if let fallbackURL {
-                            Link("Open Releases", destination: fallbackURL)
+                            Link(String(localized: "Open Releases", bundle: .module), destination: fallbackURL)
                                 .font(.system(size: 12))
                                 .pointer()
                         }
@@ -659,7 +758,7 @@ public struct SettingsView: View {
             }
 
             Toggle(
-                "Check for updates automatically",
+                String(localized: "Check for updates automatically", bundle: .module),
                 isOn: toggle(\.automaticallyChecksForUpdates, { update.setAutomaticChecks($0) })
             )
         }

@@ -6,14 +6,14 @@ struct PinboardRail: View {
         let hex: String
         let name: String
         var id: String { hex }
-        var accessibilityLabel: String { "Colour \(name)" }
+        var accessibilityLabel: String { String(localized: "Colour \(name)", bundle: .module) }
     }
 
     struct IconOption: Identifiable, Equatable, Sendable {
         let symbol: String
         let name: String
         var id: String { symbol }
-        var accessibilityLabel: String { "Icon \(name)" }
+        var accessibilityLabel: String { String(localized: "Icon \(name)", bundle: .module) }
     }
 
     let model: PanelModel
@@ -24,25 +24,25 @@ struct PinboardRail: View {
     @State private var dropTarget: Int64?
 
     nonisolated static let colours: [ColourOption] = [
-        ColourOption(hex: "#E6563D", name: "Coral"),
-        ColourOption(hex: "#2A6DF0", name: "Blue"),
-        ColourOption(hex: "#D97706", name: "Amber"),
-        ColourOption(hex: "#16A34A", name: "Green"),
-        ColourOption(hex: "#7C3AED", name: "Purple"),
-        ColourOption(hex: "#0891B2", name: "Teal"),
-        ColourOption(hex: "#DB2777", name: "Pink"),
-        ColourOption(hex: "#6E6E73", name: "Slate"),
+        ColourOption(hex: "#E6563D", name: String(localized: "Coral", bundle: .module)),
+        ColourOption(hex: "#2A6DF0", name: String(localized: "Blue", bundle: .module)),
+        ColourOption(hex: "#D97706", name: String(localized: "Amber", bundle: .module)),
+        ColourOption(hex: "#16A34A", name: String(localized: "Green", bundle: .module)),
+        ColourOption(hex: "#7C3AED", name: String(localized: "Purple", bundle: .module)),
+        ColourOption(hex: "#0891B2", name: String(localized: "Teal", bundle: .module)),
+        ColourOption(hex: "#DB2777", name: String(localized: "Pink", bundle: .module)),
+        ColourOption(hex: "#6E6E73", name: String(localized: "Slate", bundle: .module)),
     ]
 
     nonisolated static let icons: [IconOption] = [
-        IconOption(symbol: "pin", name: "Pin"),
-        IconOption(symbol: "briefcase", name: "Briefcase"),
-        IconOption(symbol: "star", name: "Star"),
-        IconOption(symbol: "bolt", name: "Lightning bolt"),
-        IconOption(symbol: "heart", name: "Heart"),
-        IconOption(symbol: "folder", name: "Folder"),
-        IconOption(symbol: "tag", name: "Tag"),
-        IconOption(symbol: "book", name: "Book"),
+        IconOption(symbol: "pin", name: String(localized: "Pin", bundle: .module)),
+        IconOption(symbol: "briefcase", name: String(localized: "Briefcase", bundle: .module)),
+        IconOption(symbol: "star", name: String(localized: "Star", bundle: .module)),
+        IconOption(symbol: "bolt", name: String(localized: "Lightning bolt", bundle: .module)),
+        IconOption(symbol: "heart", name: String(localized: "Heart", bundle: .module)),
+        IconOption(symbol: "folder", name: String(localized: "Folder", bundle: .module)),
+        IconOption(symbol: "tag", name: String(localized: "Tag", bundle: .module)),
+        IconOption(symbol: "book", name: String(localized: "Book", bundle: .module)),
     ]
 
     var body: some View {
@@ -66,8 +66,8 @@ struct PinboardRail: View {
             .buttonStyle(.plain)
             .focusable(false)
             .pointer()
-            .help("New pinboard")
-            .accessibilityLabel("New pinboard")
+            .help(String(localized: "New pinboard", bundle: .module))
+            .accessibilityLabel(String(localized: "New pinboard", bundle: .module))
             .popover(isPresented: $creating) {
                 NewPinboardForm(
                     onCreate: { name, colour, icon in
@@ -105,10 +105,12 @@ struct PinboardRail: View {
         .focusable(false)
         .pointer()
         .help(board.name)
-        .accessibilityLabel("Pinboard \(board.name)")
+        .accessibilityLabel(String(localized: "Pinboard \(board.name)", bundle: .module))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .contextMenu {
-            Button("Delete “\(board.name)”", role: .destructive) { model.deletePinboard(board.id) }
+            Button(String(localized: "Delete “\(board.name)”", bundle: .module), role: .destructive) {
+                model.deletePinboard(board.id)
+            }
         }
         .dropDestination(for: ClipDrag.self) { drags, _ in
             for drag in drags { model.addClip(drag.id, toPinboard: board.id) }
@@ -130,7 +132,7 @@ private struct NewPinboardForm: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("Name", text: $name)
+            TextField(String(localized: "Name", bundle: .module), text: $name)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(submit)
             HStack(spacing: 6) {
@@ -186,11 +188,11 @@ private struct NewPinboardForm: View {
                 }
             }
             HStack {
-                Button("Cancel", role: .cancel, action: onCancel)
+                Button(String(localized: "Cancel", bundle: .module), role: .cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
                     .pointer()
                 Spacer()
-                Button("Create", action: submit)
+                Button(String(localized: "Create", bundle: .module), action: submit)
                     .keyboardShortcut(.defaultAction)
                     .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
                     .pointer()

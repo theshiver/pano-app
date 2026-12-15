@@ -15,7 +15,7 @@ struct StatusBar: View {
     var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 8) {
-                Text(filtered ? "\(shown.formatted()) of \(total.formatted()) items" : "\(total.formatted()) items")
+                Text(Self.itemCountText(shown: shown, total: total, filtered: filtered))
                 Spacer()
                 Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
             }
@@ -43,10 +43,10 @@ struct StatusBar: View {
                 .buttonStyle(.plain)
                 .focusable(false)
                 .pointer()
-                .help("Pano v\(updateVersion) is available — click to update")
-                .accessibilityLabel("Update available, version \(updateVersion)")
+                .help(String(localized: "Pano v\(updateVersion) is available — click to update", bundle: .module))
+                .accessibilityLabel(String(localized: "Update available, version \(updateVersion)", bundle: .module))
                 .contextMenu {
-                    Button("Dismiss for v\(updateVersion)", action: dismissUpdate)
+                    Button(String(localized: "Dismiss for v\(updateVersion)", bundle: .module), action: dismissUpdate)
                 }
             }
 
@@ -59,8 +59,8 @@ struct StatusBar: View {
             .buttonStyle(.plain)
             .focusable(false)
             .pointer()
-            .help("Settings (⌘,)")
-            .accessibilityLabel("Settings")
+            .help(String(localized: "Settings (⌘,)", bundle: .module))
+            .accessibilityLabel(String(localized: "Settings", bundle: .module))
         }
         .font(Theme.chipFont)
         .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
@@ -70,5 +70,14 @@ struct StatusBar: View {
         .background(.ultraThinMaterial)
         .contentShape(Rectangle())
         .gesture(WindowDragGesture())
+    }
+
+    nonisolated static func itemCountText(
+        shown: Int, total: Int, filtered: Bool, bundle: Bundle = .module
+    ) -> String {
+        if filtered {
+            return String(localized: "\(shown) of \(total) items", bundle: bundle)
+        }
+        return String(localized: "\(total) items", bundle: bundle)
     }
 }

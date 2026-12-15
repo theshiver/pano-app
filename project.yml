@@ -3,6 +3,10 @@
 name: Pano
 options:
   bundleIdPrefix: com.cancetin
+  developmentLanguage: en
+  knownRegions:
+    - en
+    - tr
   deploymentTarget:
     macOS: "15.4"
   xcodeVersion: "16.4"

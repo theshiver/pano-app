@@ -59,13 +59,13 @@ private func makeClip(
 }
 
 @Test func clipRowAccessibleKindUsesReadableNames() {
-    #expect(ClipRow.accessibleKind(.text) == "text")
-    #expect(ClipRow.accessibleKind(.richtext) == "rich text")
-    #expect(ClipRow.accessibleKind(.code) == "code")
-    #expect(ClipRow.accessibleKind(.url) == "URL")
-    #expect(ClipRow.accessibleKind(.colour) == "colour")
-    #expect(ClipRow.accessibleKind(.image) == "image")
-    #expect(ClipRow.accessibleKind(.file) == "file")
+    #expect(ClipRow.kindDisplayName(.text) == "text")
+    #expect(ClipRow.kindDisplayName(.richtext) == "rich text")
+    #expect(ClipRow.kindDisplayName(.code) == "code")
+    #expect(ClipRow.kindDisplayName(.url) == "URL")
+    #expect(ClipRow.kindDisplayName(.colour) == "colour")
+    #expect(ClipRow.kindDisplayName(.image) == "image")
+    #expect(ClipRow.kindDisplayName(.file) == "file")
 }
 
 @Test func pinboardOptionsExposeHumanReadableLabels() {

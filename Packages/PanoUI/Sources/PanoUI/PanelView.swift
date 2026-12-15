@@ -99,7 +99,7 @@ public struct PanelView: View {
             parts.append(trimmed)
         }
         if parts.isEmpty {
-            return String(localized: "Filtered")
+            return String(localized: "Filtered", bundle: .module)
         }
         return parts.joined(separator: " · ")
     }
@@ -112,7 +112,7 @@ public struct PanelView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 6)
-            Button("Clear") {
+            Button(String(localized: "Clear", bundle: .module)) {
                 model.clearFilters()
                 searchFocused = true
             }
@@ -121,7 +121,7 @@ public struct PanelView: View {
             .foregroundStyle(Theme.accent)
             .focusable(false)
             .pointer()
-            .accessibilityLabel("Clear active filters")
+            .accessibilityLabel(String(localized: "Clear active filters", bundle: .module))
         }
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)
@@ -130,10 +130,10 @@ public struct PanelView: View {
     private var quickFilterStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                quickPill("Code", token: "type:code ")
-                quickPill("Images · OCR", token: "type:image ")
-                quickPill("Colours", token: "type:colour ")
-                quickPill("Pinned", token: "pinned: ")
+                quickPill(String(localized: "Code", bundle: .module), token: "type:code ")
+                quickPill(String(localized: "Images · OCR", bundle: .module), token: "type:image ")
+                quickPill(String(localized: "Colours", bundle: .module), token: "type:colour ")
+                quickPill(String(localized: "Pinned", bundle: .module), token: "pinned: ")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
@@ -164,7 +164,7 @@ public struct PanelView: View {
         .buttonStyle(.plain)
         .focusable(false)
         .pointer()
-        .accessibilityLabel("Filter by \(label)")
+        .accessibilityLabel(String(localized: "Filter by \(label)", bundle: .module))
     }
 
     private var rail: some View {
@@ -184,7 +184,7 @@ public struct PanelView: View {
                 .textFieldStyle(.plain)
                 .font(Theme.searchFont)
                 .focused($searchFocused)
-                .accessibilityLabel("Search clipboard history")
+                .accessibilityLabel(String(localized: "Search clipboard history", bundle: .module))
                 .background(alignment: .leading) {
                     if model.query.isEmpty { SearchHints() } else { ghostCompletion }
                 }
@@ -248,7 +248,7 @@ public struct PanelView: View {
                 .buttonStyle(.plain)
                 .focusable(false)
                 .pointer()
-                .accessibilityLabel("Clear search")
+                .accessibilityLabel(String(localized: "Clear search", bundle: .module))
             }
         }
         .padding(.horizontal, 13)
@@ -269,12 +269,15 @@ public struct PanelView: View {
 
     @ViewBuilder private var ghostCompletion: some View {
         if let completion = model.completion {
+            let suggested = "\(model.query)\(completion)"
             (Text(model.query).foregroundColor(.clear)
                 + Text(completion).foregroundColor(Theme.secondary(scheme, contrast: contrast)))
                 .font(Theme.searchFont)
                 .lineLimit(1)
                 .allowsHitTesting(false)
-                .accessibilityLabel("Suggestion: \(model.query)\(completion). Press Tab to accept.")
+                .accessibilityLabel(
+                    String(localized: "Suggestion: \(suggested). Press Tab to accept.", bundle: .module)
+                )
         }
     }
 
@@ -285,7 +288,6 @@ public struct PanelView: View {
                     emptyState
                 }
                 LazyVStack(spacing: 2) {
-                    let verb = model.autoPasteActive ? "Paste" : "Copy"
                     ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                         ClipRow(
                             item: item,
@@ -298,15 +300,23 @@ public struct PanelView: View {
                         .draggable(ClipDrag(item))
                         .onTapGesture { click(item.id) }
                         .accessibilityAction { model.copyItem(item.id, plainText: false) }
-                        .accessibilityAction(named: "Select") { model.select(item.id) }
-                        .accessibilityAction(named: verb) { model.copyItem(item.id, plainText: false) }
-                        .accessibilityAction(named: "\(verb) as Plain Text") {
+                        .accessibilityAction(named: String(localized: "Select", bundle: .module)) {
+                            model.select(item.id)
+                        }
+                        .accessibilityAction(named: pasteVerb) { model.copyItem(item.id, plainText: false) }
+                        .accessibilityAction(named: pastePlainVerb) {
                             model.copyItem(item.id, plainText: true)
                         }
-                        .accessibilityAction(named: item.isPinned ? "Unpin" : "Pin") {
+                        .accessibilityAction(
+                            named: item.isPinned
+                                ? String(localized: "Unpin", bundle: .module)
+                                : String(localized: "Pin", bundle: .module)
+                        ) {
                             model.togglePin(item.id)
                         }
-                        .accessibilityAction(named: "Delete") { model.deleteItem(item.id) }
+                        .accessibilityAction(named: String(localized: "Delete", bundle: .module)) {
+                            model.deleteItem(item.id)
+                        }
                         .contextMenu { rowContextMenu(for: item) }
                         .pointer()
                     }
@@ -319,15 +329,26 @@ public struct PanelView: View {
         }
     }
 
+    private var pasteVerb: String {
+        model.autoPasteActive ? String(localized: "Paste", bundle: .module) : String(localized: "Copy", bundle: .module)
+    }
+
+    private var pastePlainVerb: String {
+        model.autoPasteActive
+            ? String(localized: "Paste as Plain Text", bundle: .module)
+            : String(localized: "Copy as Plain Text", bundle: .module)
+    }
+
     @ViewBuilder private func rowContextMenu(for item: ClipListItem) -> some View {
-        let verb = model.autoPasteActive ? "Paste" : "Copy"
-        Button(verb) { model.copyItem(item.id, plainText: false) }
-        Button("\(verb) as Plain Text") { model.copyItem(item.id, plainText: true) }
+        Button(pasteVerb) { model.copyItem(item.id, plainText: false) }
+        Button(pastePlainVerb) { model.copyItem(item.id, plainText: true) }
         if item.isPinned || !item.isMasked {
             Divider()
-            Button(item.isPinned ? "Unpin" : "Pin") { model.togglePin(item.id) }
+            Button(
+                item.isPinned ? String(localized: "Unpin", bundle: .module) : String(localized: "Pin", bundle: .module)
+            ) { model.togglePin(item.id) }
             if !item.isMasked, !model.pinboards.isEmpty {
-                Menu("Add to Pinboard") {
+                Menu(String(localized: "Add to Pinboard", bundle: .module)) {
                     ForEach(model.pinboards) { board in
                         Button(board.name) { model.addClip(item.id, toPinboard: board.id) }
                     }
@@ -335,7 +356,7 @@ public struct PanelView: View {
             }
         }
         Divider()
-        Button("Delete", role: .destructive) { model.deleteItem(item.id) }
+        Button(String(localized: "Delete", bundle: .module), role: .destructive) { model.deleteItem(item.id) }
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -348,17 +369,25 @@ public struct PanelView: View {
             )
             .font(.system(size: 22))
             .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
-            Text(board.map { "Nothing on “\($0.name)” yet" } ?? (searching ? "No results" : "No clipboard history yet"))
-                .font(Theme.rowContent)
-                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
+            Text(
+                board.map { String(localized: "Nothing on “\($0.name)” yet", bundle: .module) }
+                    ?? (searching
+                        ? String(localized: "No results", bundle: .module)
+                        : String(localized: "No clipboard history yet", bundle: .module))
+            )
+            .font(Theme.rowContent)
+            .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             if board != nil {
                 Text(
-                    "Drag a clip here, or press ⌘⇧\(model.pinboards.firstIndex { $0.id == board?.id }.map { $0 + 1 } ?? 1)."
+                    String(
+                        localized:
+                            "Drag a clip here, or press ⌘⇧\(model.pinboards.firstIndex { $0.id == board?.id }.map { $0 + 1 } ?? 1).",
+                        bundle: .module)
                 )
                 .font(Theme.rowMeta)
                 .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             } else if !searching {
-                Text("Copy something and it appears here.")
+                Text(String(localized: "Copy something and it appears here.", bundle: .module))
                     .font(Theme.rowMeta)
                     .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             }

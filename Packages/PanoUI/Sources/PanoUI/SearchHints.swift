@@ -12,10 +12,8 @@ struct SearchHints: View {
     static let hints = ["type:code", "app:xcode", ">7d", "pinned:", "type:image", "<2h"]
 
     var body: some View {
-        HStack(spacing: 0) {
-            Text("Search  ")
-            Text("try ")
-            Text(Self.hints[index])
+        ZStack(alignment: .leading) {
+            Text(Self.placeholder(for: Self.hints[index]))
                 .id(index)
                 .transition(
                     reduceMotion
@@ -45,5 +43,9 @@ struct SearchHints: View {
                 }
             }
         }
+    }
+
+    nonisolated static func placeholder(for hint: String, bundle: Bundle = .module) -> String {
+        String(localized: "Search  try \(hint)", bundle: bundle)
     }
 }
