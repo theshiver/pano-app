@@ -285,6 +285,11 @@ public final class PanelModel {
         await transformTask?.value
     }
 
+    func waitForReload() async {
+        await reloadTask?.value
+        await transformTask?.value
+    }
+
     private func scheduleTransformsForSelectedItem() {
         transformGeneration &+= 1
         let generation = transformGeneration

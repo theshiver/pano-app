@@ -230,12 +230,14 @@ private func text(_ s: String) -> ClipCapture {
     )
 
     model.activate()
-    try await Task.sleep(for: .milliseconds(50))
-    await model.waitForTransforms()
+    await model.waitForReload()
 
     let clock = ContinuousClock()
     for clipId in [plainId, jsonId, mdId] {
         model.previewCache.invalidate(id: clipId)
+        if let item = model.items.first(where: { $0.id == clipId }) {
+            _ = model.previewCache.language(for: item)
+        }
         let start = clock.now
         model.select(clipId)
         let elapsed = start.duration(to: clock.now)
@@ -277,8 +279,7 @@ private func text(_ s: String) -> ClipCapture {
     )
 
     model.activate()
-    try await Task.sleep(for: .milliseconds(50))
-    await model.waitForTransforms()
+    await model.waitForReload()
 
     let beforeRapid = completedCount.withLock { $0 }
     for _ in 0..<19 {
@@ -325,8 +326,7 @@ private func text(_ s: String) -> ClipCapture {
     )
 
     model.activate()
-    try await Task.sleep(for: .milliseconds(50))
-    await model.waitForTransforms()
+    await model.waitForReload()
 
     #expect(model.selectedId == mdId)
     #expect(model.activeTransformId == "markdown")
@@ -366,8 +366,7 @@ private func text(_ s: String) -> ClipCapture {
     )
 
     model.activate()
-    try await Task.sleep(for: .milliseconds(50))
-    await model.waitForTransforms()
+    await model.waitForReload()
     #expect(model.selectedId == clipId)
 
     // Slow down background apply so pasteSelected runs before background completion.
