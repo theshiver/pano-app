@@ -129,8 +129,7 @@ struct Colour: Equatable {
     }
 
     private func trimmed(_ v: Double) -> String {
-        String(format: "%.3f", v).replacingOccurrences(of: "0+$", with: "", options: .regularExpression)
-            .replacingOccurrences(of: "\\.$", with: "", options: .regularExpression)
+        String(format: "%.3f", v).replacing(/0+$/, with: "").replacing(/\.$/, with: "")
     }
 
     // MARK: Colour maths

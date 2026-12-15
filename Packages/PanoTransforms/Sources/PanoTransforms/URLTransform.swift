@@ -26,7 +26,6 @@ public struct URLTransform: Transform {
     private static let needsEncoding = CharacterSet(charactersIn: " \"<>{}|\\^`").union(.whitespaces)
 
     private func containsPercentEscape(_ text: String) -> Bool {
-        guard let range = text.range(of: "%[0-9A-Fa-f]{2}", options: .regularExpression) else { return false }
-        return !range.isEmpty
+        text.contains(/%[0-9A-Fa-f]{2}/)
     }
 }

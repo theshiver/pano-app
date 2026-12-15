@@ -9,11 +9,8 @@ public struct MarkdownTransform: Transform {
     public init() {}
 
     // Block markers at line start, or inline emphasis/code/link markers.
-    private static let markup =
-        #"(?m)^\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s?|```)|\*\*|__|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)"#
-
     public func applies(to text: String) -> Bool {
-        text.range(of: Self.markup, options: .regularExpression) != nil
+        text.contains(/(?m)^\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s?|```)|\*\*|__|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)/)
     }
 
     public func apply(_ input: String) throws -> TransformOutput {

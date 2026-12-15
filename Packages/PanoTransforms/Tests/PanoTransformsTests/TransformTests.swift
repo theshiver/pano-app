@@ -44,6 +44,11 @@ import Testing
     let plain = "https://example.com/a b"
     #expect(url.applies(to: plain))
     #expect(try url.apply(plain).text.contains("a%20b"))
+
+    let mixedCase = "https://example.com/caf%c3%A9"
+    #expect(url.applies(to: mixedCase))
+    #expect(try url.apply(mixedCase).text == "https://example.com/café")
+    #expect(!url.applies(to: "https://example.com/50%GG"))
 }
 
 @Test func slugifiesTurkishTitle() throws {
@@ -65,6 +70,10 @@ import Testing
     #expect(!out.contains("\r"))
     #expect(!out.contains("\n\n\n"))
     #expect(!clean.applies(to: "already clean text"))
+
+    let tabbed = "col1\t\tcol2 \nnext"
+    #expect(clean.applies(to: tabbed))
+    #expect(try clean.apply(tabbed).text == "col1 col2\nnext")
 }
 
 @Test func colourConvertsHexToAllFormats() throws {
@@ -76,6 +85,10 @@ import Testing
     #expect(byLabel["RGB"] == "rgb(42, 109, 240)")
     #expect(byLabel["HSL"] == "hsl(220, 87%, 55%)")
     #expect(byLabel["SwiftUI"]?.contains("red: 0.165") == true)
+
+    let red = try colour.apply("#FF0000")
+    let redByLabel = Dictionary(uniqueKeysWithValues: red.formats.map { ($0.label, $0.value) })
+    #expect(redByLabel["SwiftUI"] == "Color(red: 1, green: 0, blue: 0)")
 }
 
 @Test func colourParsesRGBAndHSLAndAlpha() throws {
@@ -117,4 +130,7 @@ import Testing
             + "<a href=\"https://x.y\">link</a>.</p><ul><li><p>one</p><li><p>two</p></ul><ol><li><p>first</p></ol>")
     #expect(!md.applies(to: "plain sentence, nothing to strip"))
     #expect(!md.applies(to: "a * b"))
+    #expect(md.applies(to: "Intro line\n## Subheading"))
+    #expect(md.applies(to: "Intro line\n  - indented item"))
+    #expect(md.applies(to: "Intro line\n> quoted line"))
 }
