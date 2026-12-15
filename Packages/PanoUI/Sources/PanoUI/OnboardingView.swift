@@ -9,27 +9,39 @@ public struct OnboardingView: View {
     private let onOpenAccessibilitySettings: () -> Void
     private let onRevealAppInFinder: () -> Void
     private let onDismiss: () -> Void
-    private let onStart: (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+    private let onStart: (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
 
     @State private var loadSampleClips = true
     @State private var enableAutoPaste = true
+    @State private var checkForUpdates: Bool
     @State private var accessibilityGranted = false
     @Environment(\.colorScheme) private var scheme
 
     public static let width: CGFloat = 460
 
+    public static func footerText(supportsAutoPaste: Bool) -> String {
+        if supportsAutoPaste {
+            return String(
+                localized: "Free and open source (MIT). Clipboard data stays local. Optional update checks use GitHub.",
+                bundle: .module)
+        }
+        return String(localized: "Free and open source (MIT). Zero telemetry, zero network access.", bundle: .module)
+    }
+
     public init(
         hotKeyDisplay: String = "⌘⇧V",
         supportsAutoPaste: Bool = false,
+        automaticallyChecksForUpdates: Bool = true,
         isAccessibilityTrusted: @escaping () -> Bool = { false },
         onRequestAccessibility: @escaping () -> Void = {},
         onOpenAccessibilitySettings: @escaping () -> Void = {},
         onRevealAppInFinder: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void = {},
-        onStart: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+        onStart: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
     ) {
         self.hotKeyDisplay = hotKeyDisplay
         self.supportsAutoPaste = supportsAutoPaste
+        self._checkForUpdates = State(initialValue: automaticallyChecksForUpdates)
         self.isAccessibilityTrusted = isAccessibilityTrusted
         self.onRequestAccessibility = onRequestAccessibility
         self.onOpenAccessibilitySettings = onOpenAccessibilitySettings
@@ -45,10 +57,10 @@ public struct OnboardingView: View {
                     .resizable()
                     .frame(width: 64, height: 64)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Welcome to Pano")
+                    Text(String(localized: "Welcome to Pano", bundle: .module))
                         .font(.system(size: 21, weight: .bold))
                         .tracking(-0.3)
-                    Text("Local-only clipboard history for macOS.")
+                    Text(String(localized: "Local-only clipboard history for macOS.", bundle: .module))
                         .font(.system(size: 13.5))
                         .foregroundStyle(.secondary)
                 }
@@ -59,20 +71,28 @@ public struct OnboardingView: View {
             VStack(spacing: 10) {
                 featureRow(
                     symbol: "keyboard",
-                    title: "Open anywhere with \(hotKeyDisplay)",
+                    title: String(localized: "Open anywhere with \(hotKeyDisplay)", bundle: .module),
                     detail: supportsAutoPaste
-                        ? "Search by word, type:code, or app:xcode. Press Return to paste."
-                        : "Search by word, type:code, or app:xcode. Press Return to copy, then ⌘V."
+                        ? String(
+                            localized: "Search by word, type:code, or app:xcode. Press Return to paste.",
+                            bundle: .module)
+                        : String(
+                            localized: "Search by word, type:code, or app:xcode. Press Return to copy, then ⌘V.",
+                            bundle: .module)
                 )
                 featureRow(
                     symbol: "wand.and.stars",
-                    title: "Transform as you type",
-                    detail: "Type json, jwt, b64, or copy a hex colour to convert formats on the fly."
+                    title: String(localized: "Transform as you type", bundle: .module),
+                    detail: String(
+                        localized: "Type json, jwt, b64, or copy a hex colour to convert formats on the fly.",
+                        bundle: .module)
                 )
                 featureRow(
                     symbol: "text.viewfinder",
-                    title: "Screenshots become searchable",
-                    detail: "On-device Apple Vision OCR indexes text inside images. Press ⇧⏎ to copy the text."
+                    title: String(localized: "Screenshots become searchable", bundle: .module),
+                    detail: String(
+                        localized: "On-device Apple Vision OCR indexes text inside images. Press ⇧⏎ to copy the text.",
+                        bundle: .module)
                 )
             }
             .padding(14)
@@ -91,10 +111,13 @@ public struct OnboardingView: View {
                     .foregroundStyle(Theme.brandAccent)
                     .frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Clipboard permission")
+                    Text(String(localized: "Clipboard permission", bundle: .module))
                         .font(.system(size: 12.5, weight: .semibold))
                     Text(
-                        "macOS asks once when Pano reads your clipboard. Choose Always Allow in System Settings so it stays seamless."
+                        String(
+                            localized:
+                                "macOS asks once when Pano reads your clipboard. Choose Always Allow in System Settings so it stays seamless.",
+                            bundle: .module)
                     )
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
@@ -110,11 +133,17 @@ public struct OnboardingView: View {
             .padding(.top, 14)
 
             VStack(alignment: .leading, spacing: 6) {
-                Toggle("Load 3 sample clips to try JSON, colours, and OCR", isOn: $loadSampleClips)
-                    .font(.system(size: 12.5))
+                Toggle(
+                    String(localized: "Load 3 sample clips to try JSON, colours, and OCR", bundle: .module),
+                    isOn: $loadSampleClips
+                )
+                .font(.system(size: 12.5))
                 if supportsAutoPaste {
-                    Toggle("Enable automatic paste on Return (uses Accessibility)", isOn: $enableAutoPaste)
-                        .font(.system(size: 12.5))
+                    Toggle(
+                        String(localized: "Enable automatic paste on Return (uses Accessibility)", bundle: .module),
+                        isOn: $enableAutoPaste
+                    )
+                    .font(.system(size: 12.5))
                     if enableAutoPaste {
                         VStack(alignment: .leading, spacing: 6) {
                             HStack(spacing: 6) {
@@ -123,12 +152,12 @@ public struct OnboardingView: View {
                                     .frame(width: 8, height: 8)
                                     .accessibilityHidden(true)
                                 Text(
-                                    LocalizedStringKey(
-                                        accessibilityGranted
-                                            ? "Accessibility permission granted"
-                                            : "Accessibility permission needed in System Settings"
-                                    ),
-                                    bundle: .module
+                                    accessibilityGranted
+                                        ? String(localized: "Accessibility permission granted", bundle: .module)
+                                        : String(
+                                            localized: "Accessibility permission needed in System Settings",
+                                            bundle: .module
+                                        )
                                 )
                                 .font(.system(size: 11.5))
                                 .foregroundStyle(.secondary)
@@ -139,45 +168,50 @@ public struct OnboardingView: View {
                                         onRequestAccessibility()
                                         accessibilityGranted = isAccessibilityTrusted()
                                     } label: {
-                                        Text(LocalizedStringKey("Grant Accessibility…"), bundle: .module)
+                                        Text(String(localized: "Grant Accessibility…", bundle: .module))
                                     }
                                     .controlSize(.small)
                                     .pointer()
                                     .accessibilityLabel(
-                                        Text(LocalizedStringKey("Request Accessibility permission"), bundle: .module)
+                                        String(localized: "Request Accessibility permission", bundle: .module)
                                     )
 
                                     Button(action: onOpenAccessibilitySettings) {
-                                        Text(LocalizedStringKey("Open System Settings…"), bundle: .module)
+                                        Text(String(localized: "Open System Settings…", bundle: .module))
                                     }
                                     .controlSize(.small)
                                     .pointer()
                                     .accessibilityLabel(
-                                        Text(LocalizedStringKey("Open Accessibility settings"), bundle: .module)
+                                        String(localized: "Open Accessibility settings", bundle: .module)
                                     )
 
                                     Button(action: onRevealAppInFinder) {
-                                        Text(LocalizedStringKey("Show Pano in Finder"), bundle: .module)
+                                        Text(String(localized: "Show Pano in Finder", bundle: .module))
                                     }
                                     .controlSize(.small)
                                     .pointer()
                                     .accessibilityLabel(
-                                        Text(LocalizedStringKey("Reveal Pano in Finder"), bundle: .module)
+                                        String(localized: "Reveal Pano in Finder", bundle: .module)
                                     )
                                 }
                             }
                         }
                         .padding(.leading, 20)
                     }
+                    Toggle(
+                        String(localized: "Check for updates automatically via GitHub Releases", bundle: .module),
+                        isOn: $checkForUpdates
+                    )
+                    .font(.system(size: 12.5))
                 }
             }
             .padding(.top, 14)
 
             Button {
-                onStart(loadSampleClips, supportsAutoPaste && enableAutoPaste)
+                onStart(loadSampleClips, supportsAutoPaste && enableAutoPaste, supportsAutoPaste && checkForUpdates)
             } label: {
                 HStack(spacing: 6) {
-                    Text("Start Using Pano")
+                    Text(String(localized: "Start Using Pano", bundle: .module))
                     Text(hotKeyDisplay).opacity(0.75)
                 }
                 .font(.system(size: 13.5, weight: .semibold))
@@ -191,9 +225,11 @@ public struct OnboardingView: View {
             .pointer()
             .padding(.top, 16)
 
-            Text("Free and open source (MIT). Zero telemetry, zero network access.")
+            Text(Self.footerText(supportsAutoPaste: supportsAutoPaste))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.top, 10)
         }

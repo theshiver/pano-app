@@ -54,17 +54,15 @@ public struct PasteHintView: View {
             VStack(alignment: .leading, spacing: 6) {
                 switch mode {
                 case .copyOnly:
-                    Text(LocalizedStringKey("Copied. Press ⌘V to paste it."), bundle: .module)
+                    Text(String(localized: "Copied. Press ⌘V to paste it.", bundle: .module))
                         .font(.system(size: 13, weight: .semibold))
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(action: onDismiss) {
-                        Text(LocalizedStringKey("Don't remind me"), bundle: .module)
-                    }
-                    .buttonStyle(.link)
-                    .foregroundStyle(.secondary)
-                    .font(.system(size: 12))
-                    .pointer()
-                    .accessibilityLabel(Text(LocalizedStringKey("Dismiss copy hint"), bundle: .module))
+                    Button(String(localized: "Don't remind me", bundle: .module), action: onDismiss)
+                        .buttonStyle(.link)
+                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .pointer()
+                        .accessibilityLabel(String(localized: "Dismiss copy hint", bundle: .module))
 
                 case .autoPasteNeedsAccessibility:
                     Text(LocalizedStringKey("Copied. Press ⌘V to paste."), bundle: .module)

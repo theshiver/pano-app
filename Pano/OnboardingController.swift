@@ -11,7 +11,7 @@ final class OnboardingController {
     private let onOpenAccessibilitySettings: () -> Void
     private let onRevealAppInFinder: () -> Void
     private let onDismiss: () -> Void
-    private let onComplete: (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+    private let onComplete: (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
     private var window: NSWindow?
 
     init(
@@ -22,7 +22,7 @@ final class OnboardingController {
         onOpenAccessibilitySettings: @escaping () -> Void = {},
         onRevealAppInFinder: @escaping () -> Void = {},
         onDismiss: @escaping () -> Void = {},
-        onComplete: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+        onComplete: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
     ) {
         self.prefs = prefs
         self.supportsAutoPaste = supportsAutoPaste
@@ -70,13 +70,14 @@ final class OnboardingController {
             rootView: OnboardingView(
                 hotKeyDisplay: prefs.hotKeyDisplay,
                 supportsAutoPaste: supportsAutoPaste,
+                automaticallyChecksForUpdates: prefs.automaticallyChecksForUpdates,
                 isAccessibilityTrusted: isAccessibilityTrusted,
                 onRequestAccessibility: onRequestAccessibility,
                 onOpenAccessibilitySettings: onOpenAccessibilitySettings,
                 onRevealAppInFinder: onRevealAppInFinder,
                 onDismiss: onDismiss
-            ) { [weak self] loadSamples, enableAutoPaste in
-                self?.onComplete(loadSamples, enableAutoPaste)
+            ) { [weak self] loadSamples, enableAutoPaste, checkForUpdates in
+                self?.onComplete(loadSamples, enableAutoPaste, checkForUpdates)
                 self?.close()
             }
         )
