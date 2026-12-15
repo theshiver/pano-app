@@ -11,7 +11,6 @@ public struct Clip: Codable, Sendable, Identifiable, FetchableRecord, MutablePer
     public var contentHash: String
     public var sourceBundleId: String?
     public var sourceName: String?
-    public var language: String?
     public var ocrText: String?
     public var isPinned: Bool
     public var isMasked: Bool
@@ -37,7 +36,6 @@ public struct Clip: Codable, Sendable, Identifiable, FetchableRecord, MutablePer
         case contentHash = "content_hash"
         case sourceBundleId = "source_bundle_id"
         case sourceName = "source_name"
-        case language
         case ocrText = "ocr_text"
         case isPinned = "is_pinned"
         case isMasked = "is_masked"
@@ -51,10 +49,7 @@ public struct Clip: Codable, Sendable, Identifiable, FetchableRecord, MutablePer
     public static let databaseTableName = "clip"
 
     public enum Columns {
-        static let id = Column("id")
         static let contentHash = Column("content_hash")
-        static let lastSeenAt = Column("last_seen_at")
-        static let expiresAt = Column("expires_at")
     }
 
     public mutating func didInsert(_ inserted: InsertionSuccess) {

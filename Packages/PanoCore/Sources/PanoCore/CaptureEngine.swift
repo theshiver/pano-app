@@ -38,8 +38,6 @@ public actor CaptureEngine {
         if value { lastChangeCount = NSPasteboard.general.changeCount }
     }
 
-    public var isPaused: Bool { paused }
-
     /// OCR runs only when enabled (Settings; off by default because the first Vision request is
     /// expensive). Toggling it does not re-scan existing clips.
     public func setOCREnabled(_ value: Bool) {
@@ -65,11 +63,6 @@ public actor CaptureEngine {
                 try? await Task.sleep(for: self?.interval ?? .milliseconds(500))
             }
         }
-    }
-
-    public func stop() {
-        task?.cancel()
-        task = nil
     }
 
     /// One poll: returns the inserted clip id when a new copy was recorded, nil otherwise.

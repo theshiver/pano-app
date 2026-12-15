@@ -49,7 +49,6 @@ public enum CaptureBuilder {
             representations: reps,
             sourceBundleId: input.sourceBundleId,
             sourceName: input.sourceName,
-            language: nil,
             sensitivity: sensitivity,
             isMasked: sensitivity != .none
         )

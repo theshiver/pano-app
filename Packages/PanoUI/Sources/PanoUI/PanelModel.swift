@@ -55,10 +55,7 @@ public final class PanelModel {
         set { prefs?.ocrEnabled = newValue }
     }
     public var onOCRChanged: ((Bool) -> Void)?
-    public var renderMarkdown: Bool {
-        get { prefs?.renderMarkdown ?? true }
-        set { prefs?.renderMarkdown = newValue }
-    }
+    private var renderMarkdown: Bool { prefs?.renderMarkdown ?? true }
     public var commandHeld: Bool = false
     public var supportsAutoPaste = false
     public var isAccessibilityTrusted: (@MainActor () -> Bool)?
@@ -323,8 +320,8 @@ public final class PanelModel {
         }
     }
 
-    public var selectedIsMarkdown: Bool {
-        guard let item = selectedItem, item.kind == .code, let content = item.content else { return false }
+    private var selectedIsMarkdown: Bool {
+        guard let item = selectedItem, item.kind == .code, item.content != nil else { return false }
         return PreviewCache.shared.language(for: item) == .markdown
     }
 

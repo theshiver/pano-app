@@ -9,11 +9,6 @@ public struct ExcludedApp: Codable, Sendable, Identifiable, FetchableRecord, Per
 
     public var id: String { bundleId }
 
-    public init(bundleId: String, displayName: String) {
-        self.bundleId = bundleId
-        self.displayName = displayName
-    }
-
     public static let databaseTableName = "excluded_app"
 
     enum CodingKeys: String, CodingKey {
