@@ -410,18 +410,22 @@ private struct ImagePreview: View {
 }
 
 extension Color {
-    init?(hex: String) {
-        var s = hex
-        s.removeFirst()
-        guard s.allSatisfy(\.isHexDigit), s.count == 6 || s.count == 8 else { return nil }
-        func v(_ start: Int) -> Double {
-            let i = s.index(s.startIndex, offsetBy: start)
-            let j = s.index(i, offsetBy: 2)
-            return Double(Int(s[i..<j], radix: 16) ?? 0) / 255
-        }
+    init(_ colour: Colour) {
         self.init(
-            .sRGB, red: v(0), green: v(2), blue: v(4),
-            opacity: s.count == 8 ? v(6) : 1
+            .sRGB,
+            red: Double(colour.r) / 255,
+            green: Double(colour.g) / 255,
+            blue: Double(colour.b) / 255,
+            opacity: colour.a
         )
+    }
+
+    init?(parsing text: String) {
+        guard let colour = Colour(parsing: text) else { return nil }
+        self.init(colour)
+    }
+
+    init?(hex: String) {
+        self.init(parsing: hex)
     }
 }

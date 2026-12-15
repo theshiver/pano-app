@@ -84,7 +84,7 @@ public final class PreviewCache {
 
     func swatchColor(for item: ClipListItem) -> Color? {
         if let cached = swatches[item.id] { return cached }
-        let color: Color? = item.content.flatMap { ColourTransform.parseHex($0) }.flatMap { Color(hex: $0) }
+        let color: Color? = item.content.flatMap(Colour.init(parsing:)).map(Color.init)
         insert(color, key: item.id, dict: &swatches, order: &swatchOrder, limit: 400)
         return color
     }

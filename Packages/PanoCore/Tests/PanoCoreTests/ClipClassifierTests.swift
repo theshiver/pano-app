@@ -6,7 +6,25 @@ import Testing
 @Test func classifiesColour() {
     #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: "#FF8800") == .colour)
     #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: "#fff") == .colour)
+    #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: "#f088") == .colour)
+    #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: "#2A6DF080") == .colour)
     #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: "rgb(255, 136, 0)") == .colour)
+    #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: "rgba(255, 136, 0, 0.5)") == .colour)
+    #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: "hsl(220, 87%, 55%)") == .colour)
+    #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: "hsla(220, 87%, 55%, 0.5)") == .colour)
+
+    let nonColours = [
+        "rgb(foo)",
+        "rgb(255, 136, 0) trailing",
+        "rgb(255, 136, 0",
+        "rgbx(255, 136, 0)",
+        "hsl(0, 100%, 50%) extra",
+        "#12345",
+        "#ZZZZZZ",
+    ]
+    for input in nonColours {
+        #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: input) == .text)
+    }
 }
 
 @Test func classifiesURL() {

@@ -30,22 +30,22 @@ public struct ColourTransform: Transform {
     }
 }
 
-/// RGB in 0...255 with a 0...1 alpha. Internal to the colour transform.
-struct Colour: Equatable {
-    var r: Int
-    var g: Int
-    var b: Int
-    var a: Double
+/// RGB in 0...255 with a 0...1 alpha.
+public struct Colour: Equatable, Sendable {
+    public var r: Int
+    public var g: Int
+    public var b: Int
+    public var a: Double
 
-    init?(parsing text: String) {
+    public init?(parsing text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if t.hasPrefix("#"), let c = Self.parseHex(t) { self = c; return }
-        if t.hasPrefix("rgb"), let c = Self.parseRGB(t) { self = c; return }
-        if t.hasPrefix("hsl"), let c = Self.parseHSL(t) { self = c; return }
+        if t.hasPrefix("rgb(") || t.hasPrefix("rgba("), let c = Self.parseRGB(t) { self = c; return }
+        if t.hasPrefix("hsl(") || t.hasPrefix("hsla("), let c = Self.parseHSL(t) { self = c; return }
         return nil
     }
 
-    init(r: Int, g: Int, b: Int, a: Double = 1) {
+    public init(r: Int, g: Int, b: Int, a: Double = 1) {
         self.r = r
         self.g = g
         self.b = b
@@ -80,25 +80,31 @@ struct Colour: Equatable {
         }
     }
 
-    private static func numbers(in t: String) -> [Double] {
-        let inside = t.drop { $0 != "(" }.dropFirst().prefix { $0 != ")" }
-        return inside.split(separator: ",").compactMap {
-            Double($0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "%", with: ""))
+    private static func functionalNumbers(_ t: String, prefixes: [String]) -> [Double]? {
+        guard t.hasSuffix(")"), let prefix = prefixes.first(where: { t.hasPrefix($0) }) else { return nil }
+        let inside = t.dropFirst(prefix.count).dropLast()
+        let parts = inside.split(separator: ",", omittingEmptySubsequences: false)
+        guard parts.count == 3 || parts.count == 4 else { return nil }
+        var values: [Double] = []
+        values.reserveCapacity(parts.count)
+        for part in parts {
+            let cleaned = part.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "%", with: "")
+            guard let value = Double(cleaned), value.isFinite else { return nil }
+            values.append(value)
         }
+        return values
     }
 
     private static func parseRGB(_ t: String) -> Colour? {
-        let n = numbers(in: t)
-        guard n.count >= 3 else { return nil }
+        guard let n = functionalNumbers(t, prefixes: ["rgb(", "rgba("]) else { return nil }
         return Colour(
-            r: clampByte(n[0]), g: clampByte(n[1]), b: clampByte(n[2]), a: n.count >= 4 ? min(max(n[3], 0), 1) : 1)
+            r: clampByte(n[0]), g: clampByte(n[1]), b: clampByte(n[2]), a: n.count == 4 ? min(max(n[3], 0), 1) : 1)
     }
 
     private static func parseHSL(_ t: String) -> Colour? {
-        let n = numbers(in: t)
-        guard n.count >= 3 else { return nil }
+        guard let n = functionalNumbers(t, prefixes: ["hsl(", "hsla("]) else { return nil }
         let (r, g, b) = hslToRGB(h: n[0], s: n[1] / 100, l: n[2] / 100)
-        return Colour(r: r, g: g, b: b, a: n.count >= 4 ? min(max(n[3], 0), 1) : 1)
+        return Colour(r: r, g: g, b: b, a: n.count == 4 ? min(max(n[3], 0), 1) : 1)
     }
 
     private static func clampByte(_ v: Double) -> Int { min(max(Int(v.rounded()), 0), 255) }

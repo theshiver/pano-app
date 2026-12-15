@@ -90,6 +90,49 @@ import Testing
     #expect(colour.applies(to: "#fff"))
 }
 
+@Test func colourStructParsesChannelsAndRejectsInvalidInputs() throws {
+    let hex6 = try #require(Colour(parsing: " #2A6DF0 "))
+    #expect(hex6 == Colour(r: 42, g: 109, b: 240, a: 1))
+
+    let hex3 = try #require(Colour(parsing: "#f0a"))
+    #expect(hex3 == Colour(r: 255, g: 0, b: 170, a: 1))
+
+    let hex4 = try #require(Colour(parsing: "#f0a8"))
+    #expect(hex4 == Colour(r: 255, g: 0, b: 170, a: Double(0x88) / 255))
+
+    let hex8 = try #require(Colour(parsing: "#2A6DF080"))
+    #expect(hex8 == Colour(r: 42, g: 109, b: 240, a: Double(0x80) / 255))
+
+    let rgba = try #require(Colour(parsing: "rgba(42, 109, 240, 0.5)"))
+    #expect(rgba == Colour(r: 42, g: 109, b: 240, a: 0.5))
+
+    let hsla = try #require(Colour(parsing: "hsla(120, 100%, 50%, 0.5)"))
+    #expect(hsla == Colour(r: 0, g: 255, b: 0, a: 0.5))
+
+    #expect(ColourTransform.parseHex("#2A6DF0") == "#2A6DF0")
+    #expect(ColourTransform.parseHex("rgb(42, 109, 240)") == "#2A6DF0")
+    #expect(ColourTransform.parseHex("rgb(foo)") == nil)
+
+    let invalidInputs = [
+        "",
+        "#",
+        "#12345",
+        "#GGGGGG",
+        "rgb(foo)",
+        "rgb(1, 2, 3) trailing",
+        "rgb(1, 2, 3",
+        "rgbx(1, 2, 3)",
+        "rgb(1, 2, 3, foo)",
+        "rgb(1, 2, 3) + rgb(4, 5, 6)",
+        "rgb(nan, 0, 0)",
+        "hsl(0, 100%, 50%) extra",
+        "not a colour",
+    ]
+    for input in invalidInputs {
+        #expect(Colour(parsing: input) == nil)
+    }
+}
+
 @Test func registryOffersOnlyApplicable() {
     let ids = Transforms.applicable(to: "#2A6DF0").map(\.id)
     #expect(ids.contains("colour"))

@@ -1,5 +1,6 @@
 import Foundation
 import PanoStore
+import PanoTransforms
 
 /// Decides a clip's `kind` from the representations present and the text, in the priority
 /// order fixed by docs/02-architecture.md: colour → url → file → image → rich text → plain text.
@@ -18,19 +19,9 @@ public enum ClipClassifier {
         return .text
     }
 
-    /// Hex (`#rgb`, `#rrggbb`, `#rrggbbaa`) or a `rgb()/rgba()/hsl()/hsla()` function. A minimal
-    /// check; the full colour transform (weeks 5–6) parses more, but the kind only needs this.
+    /// Hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) or a `rgb()/rgba()/hsl()/hsla()` function.
     static func isColour(_ text: String) -> Bool {
-        if let first = text.first, first == "#" {
-            let body = text.dropFirst()
-            let lengths: Set<Int> = [3, 4, 6, 8]
-            return lengths.contains(body.count) && body.allSatisfy(\.isHexDigit)
-        }
-        let lower = text.lowercased()
-        for fn in ["rgb(", "rgba(", "hsl(", "hsla("] where lower.hasPrefix(fn) && lower.hasSuffix(")") {
-            return true
-        }
-        return false
+        Colour(parsing: text) != nil
     }
 
     /// Raw Markdown source (a README, a brief): two or more lines opening with a heading, list, quote
