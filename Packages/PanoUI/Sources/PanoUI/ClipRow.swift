@@ -91,7 +91,7 @@ struct ClipRow: View {
 
     private var metadata: String {
         var parts: [String] = []
-        if item.isMasked { parts.append("not stored") }
+        if item.isMasked { parts.append("hidden") }
         if showLanguage, item.kind == .code, let language = PreviewCache.shared.language(for: item) {
             parts.append(language.rawValue)
         }

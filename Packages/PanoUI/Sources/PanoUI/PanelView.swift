@@ -239,12 +239,14 @@ public struct PanelView: View {
         let verb = model.autoPasteActive ? "Paste" : "Copy"
         Button(verb) { model.copyItem(item.id, plainText: false) }
         Button("\(verb) as Plain Text") { model.copyItem(item.id, plainText: true) }
-        Divider()
-        Button(item.isPinned ? "Unpin" : "Pin") { model.togglePin(item.id) }
-        if !model.pinboards.isEmpty {
-            Menu("Add to Pinboard") {
-                ForEach(model.pinboards) { board in
-                    Button(board.name) { model.addClip(item.id, toPinboard: board.id) }
+        if !item.isMasked {
+            Divider()
+            Button(item.isPinned ? "Unpin" : "Pin") { model.togglePin(item.id) }
+            if !model.pinboards.isEmpty {
+                Menu("Add to Pinboard") {
+                    ForEach(model.pinboards) { board in
+                        Button(board.name) { model.addClip(item.id, toPinboard: board.id) }
+                    }
                 }
             }
         }

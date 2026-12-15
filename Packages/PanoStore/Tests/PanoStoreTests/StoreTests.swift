@@ -277,3 +277,48 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     let contents = Set(try await store.recent().compactMap(\.content))
     #expect(contents == ["old", "pinned recent"])
 }
+
+@Test func maskedClipsAreExcludedFromFullTextSearch() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    var secret = text("sk-testmarker1234567890")
+    secret.sensitivity = .secret
+    secret.isMasked = true
+    let secretId = try await store.insert(secret)
+    try await store.insert(text("ordinary note"))
+
+    // Prefix search for the masked secret returns zero rows, while normal clips remain searchable.
+    #expect(try await store.search("sk").isEmpty)
+    #expect(try await store.search("testmarker").isEmpty)
+    #expect(try await store.search("ordinary").count == 1)
+
+    // Re-copying (UPDATE trigger path) still keeps the masked clip out of FTS.
+    _ = try await store.insert(secret)
+    #expect(try await store.search("sk").isEmpty)
+
+    // Paste-back payload remains intact until expiry.
+    let payload = try await store.payload(of: secretId)
+    #expect(payload.first?.data == Data("sk-testmarker1234567890".utf8))
+}
+
+@Test func maskedClipsCannotBePinnedOrAddedToPinboards() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let twoHoursAgo = Date(timeIntervalSinceNow: -2 * 60 * 60)
+    var secret = text("sk-neverpin1234567890")
+    secret.sensitivity = .secret
+    secret.isMasked = true
+    let secretId = try await store.insert(secret, now: twoHoursAgo)
+    let boardId = try await store.createPinboard(name: "Keep", colour: "#2A6DF0", icon: nil)
+
+    try await store.setPinned(true, id: secretId)
+    try await store.addToPinboard(clipId: secretId, pinboardId: boardId)
+
+    let recent = try await store.recent()
+    #expect(recent.first?.isPinned == false)
+    #expect(try await store.pinboardIds(of: secretId).isEmpty)
+    #expect(try await store.sweepExpired() == 1)
+    #expect(try await store.count() == 0)
+}

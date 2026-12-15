@@ -20,6 +20,7 @@ public actor Store {
         self.dbQueue = try DatabaseQueue(path: folder.appendingPathComponent("pano.sqlite").path, configuration: config)
         try dbQueue.writeWithoutTransaction { db in
             try db.execute(sql: "PRAGMA journal_mode = WAL")
+            try db.execute(sql: "PRAGMA secure_delete = ON")
         }
         self.retention = retention
         try Migrations.migrator().migrate(dbQueue)
@@ -250,7 +251,11 @@ public actor Store {
 
     public func setPinned(_ isPinned: Bool, id: Int64) throws {
         _ = try dbQueue.write { db in
-            try db.execute(sql: "UPDATE clip SET is_pinned = ? WHERE id = ?", arguments: [isPinned, id])
+            if isPinned {
+                try db.execute(sql: "UPDATE clip SET is_pinned = 1 WHERE id = ? AND is_masked = 0", arguments: [id])
+            } else {
+                try db.execute(sql: "UPDATE clip SET is_pinned = 0 WHERE id = ?", arguments: [id])
+            }
         }
     }
 
@@ -360,9 +365,11 @@ public actor Store {
             try db.execute(
                 sql: """
                     INSERT OR IGNORE INTO pinboard_clip (pinboard_id, clip_id, sort_order)
-                    VALUES (?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM pinboard_clip WHERE pinboard_id = ?))
+                    SELECT ?, id, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM pinboard_clip WHERE pinboard_id = ?)
+                    FROM clip
+                    WHERE id = ? AND is_masked = 0
                     """,
-                arguments: [pinboardId, clipId, pinboardId]
+                arguments: [pinboardId, pinboardId, clipId]
             )
         }
     }
