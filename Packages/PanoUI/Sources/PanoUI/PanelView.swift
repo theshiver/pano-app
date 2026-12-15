@@ -258,16 +258,22 @@ public struct PanelView: View {
         let board = model.pinboards.first { $0.id == model.selectedPinboardId }
         VStack(spacing: 6) {
             Image(
-                systemName: board != nil ? (board?.icon ?? "pin") : searching ? "magnifyingglass" : "doc.on.clipboard"
+                systemName: searching
+                    ? "magnifyingglass"
+                    : (board != nil ? (board?.icon ?? "pin") : "doc.on.clipboard")
             )
             .font(.system(size: 22))
             .foregroundStyle(Theme.secondary(scheme))
-            Text(board.map { "Nothing on “\($0.name)” yet" } ?? (searching ? "No results" : "No clipboard history yet"))
-                .font(Theme.rowContent)
-                .foregroundStyle(Theme.secondary(scheme))
-            if board != nil {
+            Text(
+                searching
+                    ? (board.map { "No results on “\($0.name)”" } ?? "No results")
+                    : (board.map { "Nothing on “\($0.name)” yet" } ?? "No clipboard history yet")
+            )
+            .font(Theme.rowContent)
+            .foregroundStyle(Theme.secondary(scheme))
+            if !searching, let board {
                 Text(
-                    "Drag a clip here, or press ⌘⇧\(model.pinboards.firstIndex { $0.id == board?.id }.map { $0 + 1 } ?? 1)."
+                    "Drag a clip here, or press ⌘⇧\(model.pinboards.firstIndex { $0.id == board.id }.map { $0 + 1 } ?? 1)."
                 )
                 .font(Theme.rowMeta)
                 .foregroundStyle(Theme.secondary(scheme))

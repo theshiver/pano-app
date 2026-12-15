@@ -122,12 +122,36 @@ private func text(_ s: String) -> ClipCapture {
             representations: [.init(uti: "public.utf8-plain-text", data: Data("#2A6DF0".utf8))]
         )
     )
+    try await store.insert(text("sample json payload"))
     model.activate()
     try await Task.sleep(for: .milliseconds(50))
+
+    // Bare transform names filter clips literally instead of triggering transforms.
+    for bare in ["json", "url", "b64", "jwt", "slug", "markdown", "clean", "colour"] {
+        let (searchText, transformToken) = PanelModel.splitTransformToken(bare)
+        #expect(searchText == bare)
+        #expect(transformToken == nil)
+    }
+
+    model.query = "json"
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.items.map(\.content) == ["sample json payload"])
+    #expect(model.activeTransformId == nil)
+
     model.query = "colour"
     try await Task.sleep(for: .milliseconds(50))
-    // Not filtered away, and the colour transform is auto-selected.
-    #expect(model.items.count == 1)
+    #expect(model.items.isEmpty)
+    #expect(model.activeTransformId == nil)
+
+    // Slash-prefixed command selects the transform without filtering clips away.
+    model.query = ""
+    try await Task.sleep(for: .milliseconds(50))
+    if let colourItem = model.items.first(where: { $0.content == "#2A6DF0" }) {
+        model.select(colourItem.id)
+    }
+    model.query = "/colour"
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.items.count == 2)
     #expect(model.activeTransformId == "colour")
 }
 
@@ -139,6 +163,9 @@ private func text(_ s: String) -> ClipCapture {
     #expect(PanelModel.completion(for: "app:x", apps: apps) == "code")
     #expect(PanelModel.completion(for: "app:g", apps: apps) == "oogle")
     #expect(PanelModel.completion(for: "type:image", apps: apps) == nil)
+    #expect(PanelModel.completion(for: "/j", apps: apps) == "son")
+    #expect(PanelModel.completion(for: "/co", apps: apps) == "lour")
+    #expect(PanelModel.completion(for: "/json", apps: apps) == nil)
     #expect(PanelModel.completion(for: "hello ", apps: apps) == nil)
     #expect(PanelModel.completion(for: "", apps: apps) == nil)
 }

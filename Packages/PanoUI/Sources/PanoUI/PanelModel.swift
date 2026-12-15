@@ -146,7 +146,10 @@ public final class PanelModel {
 
     static func splitTransformToken(_ query: String) -> (String, String?) {
         let trimmed = query.trimmingCharacters(in: .whitespaces).lowercased()
-        if transformIds.contains(trimmed) { return ("", trimmed) }
+        if trimmed.hasPrefix("/") {
+            let name = String(trimmed.dropFirst())
+            if transformIds.contains(name) { return ("", name) }
+        }
         return (query, nil)
     }
 
@@ -158,6 +161,7 @@ public final class PanelModel {
 
     nonisolated static let filterKeys = ["type:", "app:", "pinned:"]
     nonisolated static let kindValues = ["text", "code", "url", "image", "file", "colour", "richtext"]
+    nonisolated static let transformCommands = Transforms.all.map { "/\($0.id)" }
 
     nonisolated static func completion(for query: String, apps: [String]) -> String? {
         guard let last = query.split(separator: " ", omittingEmptySubsequences: false).last, !last.isEmpty else {
@@ -167,6 +171,9 @@ public final class PanelModel {
         func suffix(_ candidates: [String], after prefix: String) -> String? {
             candidates.first { $0.lowercased().hasPrefix(prefix) && $0.lowercased() != prefix }
                 .map { String($0.dropFirst(prefix.count)) }
+        }
+        if token.hasPrefix("/") {
+            return suffix(transformCommands, after: token)
         }
         guard let colon = token.firstIndex(of: ":") else { return suffix(filterKeys, after: token) }
         let value = String(token[token.index(after: colon)...])

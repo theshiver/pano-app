@@ -277,3 +277,87 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     let contents = Set(try await store.recent().compactMap(\.content))
     #expect(contents == ["old", "pinned recent"])
 }
+
+@Test func hybridSearchMatchesSubstringsCamelCaseTyposAndTurkishDiacritics() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    try await store.insert(text("PanelModel"))
+    try await store.insert(text("PanoStore"))
+    try await store.insert(text("pasteboard capture loop"))
+    try await store.insert(text("görüntü şayfa"))
+
+    // Mid-word substring and camelCase suffix
+    #expect(try await store.search("Model").map(\.content) == ["PanelModel"])
+    #expect(try await store.search("store").map(\.content) == ["PanoStore"])
+    // CamelCase boundary initials
+    #expect(try await store.search("pm").map(\.content) == ["PanelModel"])
+    // 1-edit typo tolerance for terms >= 4 chars (transposition & deletion)
+    #expect(try await store.search("pasetboard").map(\.content) == ["pasteboard capture loop"])
+    #expect(try await store.search("pastboard").map(\.content) == ["pasteboard capture loop"])
+    // Turkish diacritic-folded mid-word substring
+    #expect(try await store.search("runtu").map(\.content) == ["görüntü şayfa"])
+    #expect(try await store.search("ayfa").map(\.content) == ["görüntü şayfa"])
+}
+
+@Test func punctuationOnlyFilteredQueryFiltersAccurately() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let arrowCode = ClipCapture(
+        kind: .code,
+        content: "func answer() -> Int { 42 }",
+        representations: [.init(uti: "public.utf8-plain-text", data: Data("func answer() -> Int { 42 }".utf8))]
+    )
+    let plainCode = ClipCapture(
+        kind: .code,
+        content: "let x = 1",
+        representations: [.init(uti: "public.utf8-plain-text", data: Data("let x = 1".utf8))]
+    )
+    let arrowText = text("go -> home")
+
+    try await store.insert(arrowCode)
+    try await store.insert(plainCode)
+    try await store.insert(arrowText)
+
+    let hits = try await store.search("type:code ->")
+    #expect(hits.count == 1)
+    #expect(hits.first?.content == "func answer() -> Int { 42 }")
+}
+
+@Test func hybridSearchKeepsTier1AboveTier2AndDeduplicates() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let t0 = Date(timeIntervalSince1970: 1_000)
+    // Tier 1 prefix match (older)
+    let prefixId = try await store.insert(text("store configuration"), now: t0)
+    // Tier 2 camelCase suffix match (newer, not a word prefix)
+    let suffixId = try await store.insert(text("PanoStore"), now: t0.addingTimeInterval(60))
+
+    let hits = try await store.search("store")
+    #expect(hits.map(\.id) == [prefixId, suffixId])
+}
+
+@Test func fuzzyMatcherScoresContiguousAboveCamelAboveTypoAboveSubsequence() {
+    let matcher = FuzzyMatcher()
+    let contiguous = matcher.score(query: "model", content: "PanelModel", ocrText: nil)
+    let camel = matcher.score(query: "pm", content: "PanelModel", ocrText: nil)
+    let typo = matcher.score(query: "pasetboard", content: "pasteboard", ocrText: nil)
+    let subsequence = matcher.score(query: "pbrd", content: "pasteboard", ocrText: nil)
+
+    #expect(contiguous != nil)
+    #expect(camel != nil)
+    #expect(typo != nil)
+    #expect(subsequence != nil)
+    if let contiguous, let camel, let typo, let subsequence {
+        #expect(contiguous > camel)
+        #expect(camel > typo)
+        #expect(typo > subsequence)
+    }
+
+    // Short (<4 char) typos do not match
+    #expect(matcher.score(query: "cat", content: "the quick brown fox", ocrText: nil) == nil)
+    // Ordered subsequence does not span across separate words
+    #expect(matcher.score(query: "json", content: "just some other note", ocrText: nil) == nil)
+}

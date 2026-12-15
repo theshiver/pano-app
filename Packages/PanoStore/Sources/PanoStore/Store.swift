@@ -119,19 +119,31 @@ public actor Store {
         }
     }
 
-    /// Structured search: bare words hit the FTS index; `app:`/`type:`/`pinned:`/`>7d`/`<2h`
-    /// become predicates (docs/02-architecture.md). Parsed to a `SearchQuery`, then SQL is built
-    /// with bound parameters. A terms-only query keeps the fast top-N-rowids path (<2ms at 100k).
+    private static let fuzzyCandidateLimit = 2_000
+
+    /// Structured search: bare words hit the FTS index (Tier 1) and fall back to a bounded fuzzy
+    /// scan (Tier 2) when prefix matches are insufficient or FTS cannot tokenize the query;
+    /// `app:`/`type:`/`pinned:`/`>7d`/`<2h` become SQL predicates (docs/02-architecture.md).
+    /// A terms-only prefix query that fills `limit` stays on the fast top-N-rowids path (<2ms at 100k).
     public func search(_ raw: String, pinboardId: Int64? = nil, limit: Int = 200, now: Date = Date()) throws
         -> [ClipListItem]
     {
+        guard limit > 0 else { return [] }
         var query = SearchQuery(parsing: raw)
         query.pinboardId = pinboardId
         let trimmedTerms = query.terms.trimmingCharacters(in: .whitespaces)
 
         if !query.hasFilters {
             if trimmedTerms.isEmpty { return try recent(limit: limit) }
-            return try ftsOnly(trimmedTerms, limit: limit)
+            let tier1 = try ftsOnly(trimmedTerms, limit: limit)
+            if tier1.count >= limit { return tier1 }
+            return try appendFuzzyFallback(
+                to: tier1,
+                terms: trimmedTerms,
+                wheres: [],
+                args: [],
+                limit: limit
+            )
         }
         return try filtered(query, terms: trimmedTerms, limit: limit, now: now)
     }
@@ -154,13 +166,44 @@ public actor Store {
     }
 
     private func filtered(_ query: SearchQuery, terms: String, limit: Int, now: Date) throws -> [ClipListItem] {
+        let (filterWheres, filterArgs) = filterPredicates(for: query, now: now)
+
+        if terms.isEmpty {
+            return try fetchFiltered(wheres: filterWheres, args: filterArgs, limit: limit)
+        }
+
+        if let pattern = FTS5Pattern(matchingAllPrefixesIn: terms) {
+            var tier1Wheres = ["clip.id IN (SELECT rowid FROM clip_fts WHERE clip_fts MATCH ?)"]
+            tier1Wheres.append(contentsOf: filterWheres)
+            var tier1Args: [DatabaseValueConvertible] = [pattern]
+            tier1Args.append(contentsOf: filterArgs)
+
+            let tier1 = try fetchFiltered(wheres: tier1Wheres, args: tier1Args, limit: limit)
+            if tier1.count >= limit { return tier1 }
+            return try appendFuzzyFallback(
+                to: tier1,
+                terms: terms,
+                wheres: filterWheres,
+                args: filterArgs,
+                limit: limit
+            )
+        }
+
+        // Punctuation-only or non-FTS-tokenizable terms: do not drop the term predicate;
+        // route directly to the bounded SQL-filtered candidate fetch + FuzzyMatcher.
+        return try appendFuzzyFallback(
+            to: [],
+            terms: terms,
+            wheres: filterWheres,
+            args: filterArgs,
+            limit: limit
+        )
+    }
+
+    private func filterPredicates(for query: SearchQuery, now: Date) -> ([String], [DatabaseValueConvertible]) {
         var wheres: [String] = []
         var args: [DatabaseValueConvertible] = []
 
-        if !terms.isEmpty, let pattern = FTS5Pattern(matchingAllPrefixesIn: terms) {
-            wheres.append("clip.id IN (SELECT rowid FROM clip_fts WHERE clip_fts MATCH ?)")
-            args.append(pattern)
-        }
         if let app = query.app {
             wheres.append("(clip.source_bundle_id LIKE ? OR clip.source_name LIKE ?)")
             args.append("%\(app)%")
@@ -186,8 +229,17 @@ public actor Store {
             args.append(now.addingTimeInterval(-newerThan))
         }
 
+        return (wheres, args)
+    }
+
+    private func fetchFiltered(
+        wheres: [String],
+        args: [DatabaseValueConvertible],
+        limit: Int
+    ) throws -> [ClipListItem] {
         let clause = wheres.isEmpty ? "1" : wheres.joined(separator: " AND ")
-        args.append(limit)
+        var boundArgs = args
+        boundArgs.append(limit)
         return try dbQueue.read { db in
             try ClipListItem.fetchAll(
                 db,
@@ -197,9 +249,45 @@ public actor Store {
                     ORDER BY clip.is_pinned DESC, clip.last_seen_at DESC
                     LIMIT ?
                     """,
-                arguments: StatementArguments(args)
+                arguments: StatementArguments(boundArgs)
             )
         }
+    }
+
+    private func appendFuzzyFallback(
+        to tier1: [ClipListItem],
+        terms: String,
+        wheres: [String],
+        args: [DatabaseValueConvertible],
+        limit: Int
+    ) throws -> [ClipListItem] {
+        let remaining = limit - tier1.count
+        guard remaining > 0 else { return tier1 }
+
+        let prepared = FuzzyMatcher.PreparedQuery(raw: terms)
+        guard !prepared.isEmpty else { return tier1 }
+
+        let candidates = try fetchFiltered(wheres: wheres, args: args, limit: Self.fuzzyCandidateLimit)
+        let seenIds = Set(tier1.map(\.id))
+
+        var scored: [(item: ClipListItem, score: Int)] = []
+        scored.reserveCapacity(min(remaining, candidates.count))
+
+        for item in candidates where !seenIds.contains(item.id) {
+            if let score = prepared.score(content: item.content, ocrText: item.ocrText) {
+                scored.append((item, score))
+            }
+        }
+
+        scored.sort { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score > rhs.score }
+            if lhs.item.isPinned != rhs.item.isPinned { return lhs.item.isPinned && !rhs.item.isPinned }
+            return lhs.item.lastSeenAt > rhs.item.lastSeenAt
+        }
+
+        var combined = tier1
+        combined.append(contentsOf: scored.prefix(remaining).map(\.item))
+        return combined
     }
 
     public func contents(of clipId: Int64) throws -> [ClipContent] {

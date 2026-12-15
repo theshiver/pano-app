@@ -79,13 +79,16 @@ hash match instead of inserting a duplicate.
 
 The search field is a small parser, not a text box.
 
-- Bare words → FTS5 `MATCH` against the content and OCR columns
+- Bare words → FTS5 `MATCH` (Tier 1) against the content and OCR columns, with a
+  bounded fuzzy and substring fallback (Tier 2) over the 2,000 most recent rows
+  matching active filters
 - `app:<bundle-or-name>` → predicate on the source app
 - `type:<text|image|file|url|colour|code>` → predicate on the kind column
 - `>7d`, `<2h` → predicate on `created_at`
 - `pinned:` → predicate on the pin flag
-- A trailing bare token that matches a transform name (`json`, `b64`, …) selects
-  that transform in the preview rather than filtering
+- A slash-prefixed transform command (`/json`, `/b64`, `/colour`, …) selects
+  that transform in the preview rather than filtering, leaving bare words as
+  literal search terms
 
 Parse to a small `Query` struct; build SQL from that struct; never string-concatenate
 user input into SQL.
