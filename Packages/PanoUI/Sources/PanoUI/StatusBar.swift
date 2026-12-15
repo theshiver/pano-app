@@ -14,6 +14,7 @@ struct StatusBar: View {
     let dismissUpdate: () -> Void
     let openSettings: () -> Void
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     private var reduceMotion: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -40,11 +41,7 @@ struct StatusBar: View {
                 .transition(reduceMotion ? .identity : .opacity)
             } else {
                 HStack(spacing: 8) {
-                    Text(
-                        filtered
-                            ? "\(shown.formatted()) of \(total.formatted()) items"
-                            : "\(total.formatted()) items"
-                    )
+                    Text(Self.itemCountText(shown: shown, total: total, filtered: filtered))
                     Spacer()
                     Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
                 }
@@ -64,16 +61,20 @@ struct StatusBar: View {
                     .padding(.vertical, 2)
                     .background(
                         Capsule()
-                            .fill(Theme.accent.opacity(scheme == .dark ? 0.18 : 0.12))
+                            .fill(Theme.selectionFill(scheme, contrast: contrast))
+                    )
+                    .overlay(
+                        Capsule()
+                            .strokeBorder(Theme.selectionBorder(contrast), lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
                 .pointer()
-                .help("Pano v\(updateVersion) is available — click to update")
-                .accessibilityLabel("Update available, version \(updateVersion)")
+                .help(String(localized: "Pano v\(updateVersion) is available — click to update", bundle: .module))
+                .accessibilityLabel(String(localized: "Update available, version \(updateVersion)", bundle: .module))
                 .contextMenu {
-                    Button("Dismiss for v\(updateVersion)", action: dismissUpdate)
+                    Button(String(localized: "Dismiss for v\(updateVersion)", bundle: .module), action: dismissUpdate)
                 }
             }
 
@@ -86,11 +87,11 @@ struct StatusBar: View {
             .buttonStyle(.plain)
             .focusable(false)
             .pointer()
-            .help("Settings (⌘,)")
-            .accessibilityLabel("Settings")
+            .help(String(localized: "Settings (⌘,)", bundle: .module))
+            .accessibilityLabel(String(localized: "Settings", bundle: .module))
         }
         .font(Theme.chipFont)
-        .foregroundStyle(Theme.secondary(scheme))
+        .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
         .padding(.horizontal, 12)
         .frame(height: Theme.statusHeight)
         .frame(maxWidth: .infinity)
@@ -135,5 +136,14 @@ struct StatusBar: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(PanoL10n.string("accessibility.undoBanner"))
+    }
+
+    nonisolated static func itemCountText(
+        shown: Int, total: Int, filtered: Bool, bundle: Bundle = .module
+    ) -> String {
+        if filtered {
+            return String(localized: "\(shown) of \(total) items", bundle: bundle)
+        }
+        return String(localized: "\(total) items", bundle: bundle)
     }
 }
