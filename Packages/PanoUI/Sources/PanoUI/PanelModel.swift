@@ -46,17 +46,19 @@ public final class PanelModel {
                 if let oldValue, ocrStatusByClipId[oldValue] == .scanning {
                     ocrStatusByClipId.removeValue(forKey: oldValue)
                 }
-                recomputeAvailableTransforms()
-                activeTransformId = renderMarkdown && selectedIsMarkdown ? "markdown" : nil
-                recomputeTransformOutput()
+                let desiredTransformId = renderMarkdown && selectedIsMarkdown ? "markdown" : nil
+                setActiveTransformIdSilently(desiredTransformId)
+                scheduleTransformsForSelectedItem()
             }
         }
     }
     public var activeTransformId: String? {
         didSet {
             if activeTransformId != oldValue {
-                recomputeTransformOutput()
                 if activeTransformId != nil { prefs?.usedPowerFeature = true }
+                if !suppressTransformRecompute {
+                    scheduleTransformOutput()
+                }
             }
         }
     }
@@ -90,6 +92,19 @@ public final class PanelModel {
     public private(set) var ocrStatusByClipId: [Int64: OCRStatus] = [:]
     public func ocrStatus(for id: Int64) -> OCRStatus? { ocrStatusByClipId[id] }
 
+    struct TransformEvaluator: Sendable {
+        var applicable: @Sendable (String) -> [any Transform]
+        var apply: @Sendable (any Transform, String) throws -> TransformOutput
+
+        static let live = TransformEvaluator(
+            applicable: { Transforms.applicable(to: $0) },
+            apply: { try $0.apply($1) }
+        )
+    }
+
+    var transformEvaluator: TransformEvaluator = .live
+    var previewCache: PreviewCache = .shared
+
     private let store: Store
     private let actions: PanelActions
     private var reloadTask: Task<Void, Never>?
@@ -100,6 +115,9 @@ public final class PanelModel {
     var recognizeText: @Sendable (Data) async -> OCRResult = { data in
         await OCRService.recognizeText(in: data)
     }
+    private var transformTask: Task<Void, Never>?
+    private var transformGeneration: UInt64 = 0
+    private var suppressTransformRecompute = false
 
     public init(store: Store, actions: PanelActions) {
         self.store = store
@@ -178,10 +196,13 @@ public final class PanelModel {
                 if selectTop || selectedId == nil || !items.contains(where: { $0.id == selectedId }) {
                     selectedId = items.first?.id
                 } else {
-                    recomputeAvailableTransforms()
-                    recomputeTransformOutput()
+                    scheduleTransformsForSelectedItem()
                 }
-                if let transformToken, availableTransforms.contains(where: { $0.id == transformToken }) {
+                if let transformToken {
+                    if let task = transformTask { await task.value }
+                    guard !Task.isCancelled, availableTransforms.contains(where: { $0.id == transformToken }) else {
+                        return
+                    }
                     activeTransformId = transformToken
                 }
             }
@@ -197,6 +218,9 @@ public final class PanelModel {
     }
 
     private static let transformIds = Set(Transforms.all.map(\.id))
+    private static let transformsById: [String: any Transform] = Dictionary(
+        uniqueKeysWithValues: Transforms.all.map { ($0.id, $0) }
+    )
 
     static func splitTransformToken(_ query: String) -> (String, String?) {
         let trimmed = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -312,24 +336,170 @@ public final class PanelModel {
         items.first { $0.id == selectedId }
     }
 
-    private func recomputeAvailableTransforms() {
+    private func setActiveTransformIdSilently(_ id: String?) {
+        suppressTransformRecompute = true
+        activeTransformId = id
+        suppressTransformRecompute = false
+    }
+
+    func waitForTransforms() async {
+        await transformTask?.value
+    }
+
+    func waitForReload() async {
+        await reloadTask?.value
+        await transformTask?.value
+    }
+
+    private func scheduleTransformsForSelectedItem() {
+        transformGeneration &+= 1
+        let generation = transformGeneration
+        transformTask?.cancel()
+        transformTask = nil
+
         guard let item = selectedItem, !item.isMasked, item.kind != .image, item.kind != .file,
             let content = item.content, !content.isEmpty
         else {
             availableTransforms = []
+            transformOutput = nil
             return
         }
-        availableTransforms = Transforms.applicable(to: content)
+
+        let itemId = item.id
+        let desiredTransformId = activeTransformId
+        let cachedIds = previewCache.availableTransformIds(for: itemId)
+
+        if let cachedIds {
+            let resolvedTransforms = cachedIds.compactMap { Self.transformsById[$0] }
+            availableTransforms = resolvedTransforms
+            guard let desiredTransformId,
+                let targetTransform = resolvedTransforms.first(where: { $0.id == desiredTransformId })
+            else {
+                transformOutput = nil
+                return
+            }
+            if let cachedOutput = previewCache.transformOutput(for: itemId, transformId: desiredTransformId) {
+                transformOutput = cachedOutput
+                return
+            }
+            transformOutput = nil
+            let evaluator = transformEvaluator
+            transformTask = Task.detached(priority: .userInitiated) { [weak self] in
+                guard !Task.isCancelled else { return }
+                let output = try? evaluator.apply(targetTransform, content)
+                guard !Task.isCancelled else { return }
+                await MainActor.run { [weak self] in
+                    guard let self,
+                        self.transformGeneration == generation,
+                        self.selectedId == itemId,
+                        self.activeTransformId == desiredTransformId,
+                        !Task.isCancelled
+                    else { return }
+                    if let output {
+                        self.previewCache.setTransformOutput(output, for: itemId, transformId: desiredTransformId)
+                    }
+                    self.transformOutput = output
+                }
+            }
+            return
+        }
+
+        availableTransforms = []
+        transformOutput = nil
+        let evaluator = transformEvaluator
+        transformTask = Task.detached(priority: .userInitiated) { [weak self] in
+            guard !Task.isCancelled else { return }
+            let applicable = evaluator.applicable(content)
+            guard !Task.isCancelled else { return }
+            let targetTransform = desiredTransformId.flatMap { id in
+                applicable.first { $0.id == id }
+            }
+            let output: TransformOutput?
+            if let targetTransform {
+                output = try? evaluator.apply(targetTransform, content)
+            } else {
+                output = nil
+            }
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self,
+                    self.transformGeneration == generation,
+                    self.selectedId == itemId,
+                    !Task.isCancelled
+                else { return }
+                self.previewCache.setAvailableTransformIds(applicable.map(\.id), for: itemId)
+                if let targetId = targetTransform?.id, let output {
+                    self.previewCache.setTransformOutput(output, for: itemId, transformId: targetId)
+                }
+                self.availableTransforms = applicable
+                self.transformOutput = output
+            }
+        }
     }
 
-    private func recomputeTransformOutput() {
-        guard let item = selectedItem, !item.isMasked, let transform = activeTransform,
-            let content = item.content
+    private func scheduleTransformOutput() {
+        transformGeneration &+= 1
+        let generation = transformGeneration
+        transformTask?.cancel()
+        transformTask = nil
+
+        guard let targetId = activeTransformId, let item = selectedItem, !item.isMasked,
+            item.kind != .image, item.kind != .file,
+            let content = item.content, !content.isEmpty
         else {
             transformOutput = nil
             return
         }
-        transformOutput = try? transform.apply(content)
+
+        let itemId = item.id
+        if let cachedOutput = previewCache.transformOutput(for: itemId, transformId: targetId) {
+            transformOutput = cachedOutput
+            return
+        }
+
+        guard let transform = activeTransform else {
+            if previewCache.availableTransformIds(for: itemId) == nil {
+                scheduleTransformsForSelectedItem()
+            } else {
+                transformOutput = nil
+            }
+            return
+        }
+
+        transformOutput = nil
+        let evaluator = transformEvaluator
+        transformTask = Task.detached(priority: .userInitiated) { [weak self] in
+            guard !Task.isCancelled else { return }
+            let output = try? evaluator.apply(transform, content)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self,
+                    self.transformGeneration == generation,
+                    self.selectedId == itemId,
+                    self.activeTransformId == targetId,
+                    !Task.isCancelled
+                else { return }
+                if let output {
+                    self.previewCache.setTransformOutput(output, for: itemId, transformId: targetId)
+                }
+                self.transformOutput = output
+            }
+        }
+    }
+
+    private func resolvedTransformOutput(for item: ClipListItem) -> TransformOutput? {
+        if !item.isMasked, let output = transformOutput { return output }
+        guard !item.isMasked, let targetId = activeTransformId, item.kind != .image, item.kind != .file,
+            let content = item.content, !content.isEmpty
+        else { return nil }
+        if let cached = previewCache.transformOutput(for: item.id, transformId: targetId) {
+            return cached
+        }
+        let transform = activeTransform ?? Self.transformsById[targetId]
+        guard let transform, let output = try? transformEvaluator.apply(transform, content) else { return nil }
+        previewCache.setTransformOutput(output, for: item.id, transformId: targetId)
+        transformOutput = output
+        return output
     }
 
     public func imageData(for id: Int64) async -> Data? {
@@ -449,7 +619,7 @@ public final class PanelModel {
 
     private var selectedIsMarkdown: Bool {
         guard let item = selectedItem, !item.isMasked, item.kind == .code, item.content != nil else { return false }
-        return PreviewCache.shared.language(for: item) == .markdown
+        return previewCache.language(for: item) == .markdown
     }
 
     public func pasteText(_ text: String) {
@@ -479,7 +649,7 @@ public final class PanelModel {
 
     public func pasteSelected(plainText: Bool = false) {
         guard let selectedId, let item = selectedItem else { return }
-        if !plainText, let output = transformOutput {
+        if !plainText, let output = resolvedTransformOutput(for: item) {
             prefs?.usedPowerFeature = true
             actions.pasteText(output.text, output.html)
         } else if plainText, let ocr = item.ocrText, !ocr.isEmpty {
@@ -529,7 +699,7 @@ public final class PanelModel {
     public func deleteItem(_ id: Int64) {
         cancelInFlightOCR(for: id)
         ocrStatusByClipId.removeValue(forKey: id)
-        PreviewCache.shared.invalidate(id: id)
+        previewCache.invalidate(id: id)
         let boardId = selectedPinboardId
         Task {
             if let boardId {

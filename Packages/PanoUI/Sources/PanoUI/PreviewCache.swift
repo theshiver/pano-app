@@ -55,6 +55,8 @@ private struct BoundedCache<Key: Hashable, Value> {
 public final class PreviewCache {
     public static let shared = PreviewCache()
 
+    init() {}
+
     private struct HighlightKey: Hashable {
         let id: Int64
         let theme: String
@@ -68,6 +70,14 @@ public final class PreviewCache {
     private var thumbnails = BoundedCache<Int64, NSImage>(limit: 120)
     private var languages = BoundedCache<Int64, CodeHighlighter.Language?>(limit: 400)
     private var swatches = BoundedCache<Int64, Color?>(limit: 400)
+
+    private var availableTransformIds = BoundedCache<Int64, [String]>(limit: 200)
+
+    private struct TransformOutputKey: Hashable {
+        let id: Int64
+        let transformId: String
+    }
+    private var transformOutputs = BoundedCache<TransformOutputKey, TransformOutput>(limit: 40)
 
     private var appIcons: [String: NSImage] = [:]
 
@@ -134,6 +144,22 @@ public final class PreviewCache {
         return color
     }
 
+    func availableTransformIds(for id: Int64) -> [String]? {
+        availableTransformIds.value(for: id)
+    }
+
+    func setAvailableTransformIds(_ ids: [String], for id: Int64) {
+        availableTransformIds.insert(ids, for: id)
+    }
+
+    func transformOutput(for id: Int64, transformId: String) -> TransformOutput? {
+        transformOutputs.value(for: TransformOutputKey(id: id, transformId: transformId))
+    }
+
+    func setTransformOutput(_ value: TransformOutput, for id: Int64, transformId: String) {
+        transformOutputs.insert(value, for: TransformOutputKey(id: id, transformId: transformId))
+    }
+
     func appIcon(for bundleId: String) -> NSImage {
         if let cached = appIcons[bundleId] { return cached }
         let icon: NSImage
@@ -154,6 +180,8 @@ public final class PreviewCache {
         languages.removeValue(forKey: id)
         swatches.removeValue(forKey: id)
         highlights.removeAll { $0.id == id }
+        availableTransformIds.removeValue(forKey: id)
+        transformOutputs.removeAll { $0.id == id }
     }
 
     public func clearAll() {
@@ -164,6 +192,8 @@ public final class PreviewCache {
         thumbnails.removeAll()
         languages.removeAll()
         swatches.removeAll()
+        availableTransformIds.removeAll()
+        transformOutputs.removeAll()
     }
 
     nonisolated static func decodeDownsampledCGImage(from data: Data, maxPixelSize: Int) -> CGImage? {

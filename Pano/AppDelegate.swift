@@ -213,7 +213,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3600))
                 guard !Task.isCancelled else { return }
-                _ = try? await store.sweepExpired()
+                let removed = (try? await store.sweepExpired()) ?? 0
+                // SQLite can reuse the id of a removed clip, so cached previews must go with it.
+                if removed > 0 { await MainActor.run { PreviewCache.shared.clearAll() } }
             }
         }
     }
