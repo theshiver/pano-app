@@ -38,10 +38,29 @@ public struct Colour: Equatable, Sendable {
     public var a: Double
 
     public init?(parsing text: String) {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if t.hasPrefix("#"), let c = Self.parseHex(t) { self = c; return }
-        if t.hasPrefix("rgb(") || t.hasPrefix("rgba("), let c = Self.parseRGB(t) { self = c; return }
-        if t.hasPrefix("hsl(") || t.hasPrefix("hsla("), let c = Self.parseHSL(t) { self = c; return }
+        let t = text.trimmedWhitespaceAndNewlines()
+        guard let first = t.first else { return nil }
+        if first == "#" {
+            if let c = Self.parseHex(t) {
+                self = c
+                return
+            }
+            return nil
+        }
+        if first == "r" || first == "R" {
+            if let c = Self.parseRGB(t) {
+                self = c
+                return
+            }
+            return nil
+        }
+        if first == "h" || first == "H" {
+            if let c = Self.parseHSL(t) {
+                self = c
+                return
+            }
+            return nil
+        }
         return nil
     }
 
@@ -54,8 +73,9 @@ public struct Colour: Equatable, Sendable {
 
     // MARK: Parsing
 
-    private static func parseHex(_ t: String) -> Colour? {
-        let hex = String(t.dropFirst())
+    private static func parseHex(_ t: Substring) -> Colour? {
+        let hex = t.dropFirst()
+        guard hex.index(hex.startIndex, offsetBy: 9, limitedBy: hex.endIndex) == nil else { return nil }
         guard hex.allSatisfy(\.isHexDigit) else { return nil }
         func byte(_ s: Substring) -> Int { Int(s, radix: 16) ?? 0 }
         let chars = Array(hex)
@@ -80,8 +100,9 @@ public struct Colour: Equatable, Sendable {
         }
     }
 
-    private static func functionalNumbers(_ t: String, prefixes: [String]) -> [Double]? {
-        guard t.hasSuffix(")"), let prefix = prefixes.first(where: { t.hasPrefix($0) }) else { return nil }
+    private static func functionalNumbers(_ t: Substring, prefixes: [String]) -> [Double]? {
+        guard t.last == ")" else { return nil }
+        guard let prefix = prefixes.first(where: { t.prefix($0.count).lowercased() == $0 }) else { return nil }
         let inside = t.dropFirst(prefix.count).dropLast()
         let parts = inside.split(separator: ",", omittingEmptySubsequences: false)
         guard parts.count == 3 || parts.count == 4 else { return nil }
@@ -95,13 +116,13 @@ public struct Colour: Equatable, Sendable {
         return values
     }
 
-    private static func parseRGB(_ t: String) -> Colour? {
+    private static func parseRGB(_ t: Substring) -> Colour? {
         guard let n = functionalNumbers(t, prefixes: ["rgb(", "rgba("]) else { return nil }
         return Colour(
             r: clampByte(n[0]), g: clampByte(n[1]), b: clampByte(n[2]), a: n.count == 4 ? min(max(n[3], 0), 1) : 1)
     }
 
-    private static func parseHSL(_ t: String) -> Colour? {
+    private static func parseHSL(_ t: Substring) -> Colour? {
         guard let n = functionalNumbers(t, prefixes: ["hsl(", "hsla("]) else { return nil }
         let (r, g, b) = hslToRGB(h: n[0], s: n[1] / 100, l: n[2] / 100)
         return Colour(r: r, g: g, b: b, a: n.count == 4 ? min(max(n[3], 0), 1) : 1)

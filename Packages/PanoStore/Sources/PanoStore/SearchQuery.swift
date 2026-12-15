@@ -17,12 +17,13 @@ public struct SearchQuery: Equatable, Sendable {
     public var newerThan: TimeInterval?
     /// Set by the panel's rail, not parsed from text.
     public var pinboardId: Int64?
+    /// Exact bundle identifier set by the panel's app rail, not parsed from text.
+    public var sourceBundleId: String?
 
     public var hasFilters: Bool {
-        app != nil || kind != nil || pinnedOnly || olderThan != nil || newerThan != nil || pinboardId != nil
+        app != nil || kind != nil || pinnedOnly || olderThan != nil || newerThan != nil
+            || pinboardId != nil || sourceBundleId != nil
     }
-
-    public init() {}
 
     public init(parsing raw: String) {
         var termWords: [String] = []

@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "PanoUI",
+    defaultLocalization: "en",
     platforms: [.macOS("15.4")],
     products: [.library(name: "PanoUI", targets: ["PanoUI"])],
     dependencies: [
@@ -13,7 +14,8 @@ let package = Package(
     targets: [
         .target(
             name: "PanoUI",
-            dependencies: ["PanoCore", "PanoTransforms", "Highlightr"]
+            dependencies: ["PanoCore", "PanoTransforms", "Highlightr"],
+            resources: [.process("Resources")]
         ),
         .testTarget(name: "PanoUITests", dependencies: ["PanoUI"]),
     ],

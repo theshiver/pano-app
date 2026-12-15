@@ -63,8 +63,8 @@ private func srgbComponents(of color: Color) throws -> (r: Double, g: Double, b:
 
 @MainActor
 @Test func pinboardRailColoursAllParse() {
-    for hex in PinboardRail.colours {
-        #expect(Color(hex: hex) != nil)
+    for option in PinboardRail.colours {
+        #expect(Color(hex: option.hex) != nil)
     }
 }
 
