@@ -55,6 +55,66 @@ func searchUnder10msAt100kRows() async throws {
     #expect(median < 10.0)
 }
 
+@Test(
+    "metadata update on 200 KB clip at 100k rows",
+    .enabled(if: ProcessInfo.processInfo.environment["PANO_BENCH"] != nil)
+)
+func metadataUpdateLargeClipAt100kRows() async throws {
+    let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("pano-bench-\(UUID().uuidString)", isDirectory: true)
+    let store = try Store(folder: folder)
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    var rng = SystemRandomNumberGenerator()
+    let now = Date()
+    var captures: [ClipCapture] = []
+    captures.reserveCapacity(100_000)
+    for i in 0..<99_999 {
+        let count = Int.random(in: 6...14, using: &rng)
+        var line: [String] = []
+        for _ in 0..<count {
+            if let word = benchmarkVocabulary.randomElement(using: &rng) {
+                line.append(word)
+            }
+        }
+        let s = line.joined(separator: " ") + " \(i)"
+        captures.append(
+            ClipCapture(
+                kind: .text, content: s,
+                representations: [.init(uti: "public.utf8-plain-text", data: Data(s.utf8))]
+            )
+        )
+    }
+
+    var largeWords: [String] = []
+    largeWords.reserveCapacity(30_000)
+    while largeWords.count * 7 < 200_000 {
+        if let word = benchmarkVocabulary.randomElement(using: &rng) {
+            largeWords.append(word)
+        }
+    }
+    let largeText = largeWords.joined(separator: " ")
+    let largeCapture = ClipCapture(
+        kind: .text, content: largeText,
+        representations: [.init(uti: "public.utf8-plain-text", data: Data(largeText.utf8))]
+    )
+    captures.append(largeCapture)
+
+    let ids = try await store.insertAll(captures, now: now)
+    let largeId = try #require(ids.last)
+
+    _ = try await store.insert(largeCapture, now: now)  // warm
+    var timings: [Double] = []
+    for i in 0..<15 {
+        let t0 = DispatchTime.now()
+        try await store.setPinned(i.isMultiple(of: 2), id: largeId)
+        timings.append(Double(DispatchTime.now().uptimeNanoseconds - t0.uptimeNanoseconds) / 1_000_000)
+    }
+    let median = timings.sorted()[timings.count / 2]
+    print("median metadata update on 200 KB clip at 100k rows: \(String(format: "%.2f", median)) ms")
+    #expect(median < 5.0)
+}
+
 /// ~180 common English and Turkish words, the sort of thing that lands on a developer's
 /// clipboard. Enough variety that a three-character prefix matches a realistic fraction.
 private let benchmarkVocabulary: [String] = """
