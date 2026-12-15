@@ -21,6 +21,20 @@ private func text(_ s: String) -> Data { Data(s.utf8) }
     #expect(out == nil)
 }
 
+@Test(arguments: [
+    "com.agilebits.onepassword",
+    "de.petermaurer.TransientPasteboardType",
+    "com.typeit4me.clipping",
+    "Pasteboard generator type",
+    "net.antelle.keeweb",
+])
+func legacyMarkerIsNotRecorded(marker: String) {
+    let out = CaptureBuilder.build(
+        input([(marker, Data()), ("public.utf8-plain-text", text("hunter2"))])
+    )
+    #expect(out == nil)
+}
+
 @Test func dropsNonWhitelistedTypes() {
     let out = CaptureBuilder.build(
         input([

@@ -6,11 +6,17 @@ import PanoStore
 /// There is no change notification API, so a 0.5 s timer is the mechanism; idle cost is a single
 /// integer read and no entitlement is required.
 public actor CaptureEngine {
+    struct SourceApp: Sendable {
+        let bundleId: String?
+        let name: String?
+    }
+
     private let store: Store
     private let interval: Duration
     private var excludedBundleIds: Set<String>
     private var lastChangeCount: Int
     private var task: Task<Void, Never>?
+    private var deactivationObserver: (any NSObjectProtocol)?
     private var paused = false
     private var ocrEnabled = false
     private var maskSecrets = false  // Settings default: off
@@ -59,6 +65,19 @@ public actor CaptureEngine {
 
     public func start() {
         guard task == nil else { return }
+        deactivationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didDeactivateApplicationNotification,
+            object: nil,
+            queue: nil
+        ) { [weak self] notification in
+            guard let self else { return }
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let bundleId = app?.bundleIdentifier
+            let name = app?.localizedName
+            Task {
+                await self.handleApplicationDeactivation(bundleId: bundleId, name: name)
+            }
+        }
         task = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.tick()
@@ -70,19 +89,40 @@ public actor CaptureEngine {
     public func stop() {
         task?.cancel()
         task = nil
+        if let observer = deactivationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            deactivationObserver = nil
+        }
     }
 
     /// One poll: returns the inserted clip id when a new copy was recorded, nil otherwise.
     /// Exposed so a test can drive a single tick deterministically instead of waiting on the timer.
     @discardableResult
     public func tick() async -> Int64? {
+        await tick(fallbackSource: nil)
+    }
+
+    /// Immediately checks the pasteboard when an application deactivates, attributing any unseen
+    /// copy to the deactivating app when `org.nspasteboard.source` is absent.
+    @discardableResult
+    func handleApplicationDeactivation(bundleId: String?, name: String?) async -> Int64? {
+        let fallback: SourceApp?
+        if bundleId != nil || name != nil {
+            fallback = SourceApp(bundleId: bundleId, name: name)
+        } else {
+            fallback = nil
+        }
+        return await tick(fallbackSource: fallback)
+    }
+
+    private func tick(fallbackSource: SourceApp?) async -> Int64? {
         guard !paused else { return nil }
         let pb = NSPasteboard.general
         let change = pb.changeCount
         guard change != lastChangeCount else { return nil }
         lastChangeCount = change
 
-        guard let input = Self.read(pb) else { return nil }
+        guard let input = Self.read(pb, fallbackSource: fallbackSource) else { return nil }
         if let bundle = input.sourceBundleId, excludedBundleIds.contains(bundle) { return nil }
         guard let capture = CaptureBuilder.build(input, maskSecrets: maskSecrets) else { return nil }
         guard let id = try? await store.insert(capture) else { return nil }
@@ -109,7 +149,7 @@ public actor CaptureEngine {
     /// Reads the current pasteboard into a plain value. Flattens every item's representations into
     /// one ordered list (Maccy merges multi-item copies the same way); marker/whitelist filtering
     /// happens in CaptureBuilder.
-    private static func read(_ pb: NSPasteboard) -> CaptureBuilder.Input? {
+    private static func read(_ pb: NSPasteboard, fallbackSource: SourceApp? = nil) -> CaptureBuilder.Input? {
         guard let items = pb.pasteboardItems else { return nil }
         let allTypes = Set(items.flatMap { $0.types.map(\.rawValue) })
         if !allTypes.isDisjoint(with: PasteboardUTIs.markers) { return nil }
@@ -141,11 +181,51 @@ public actor CaptureEngine {
 
         guard !utis.isEmpty else { return nil }
 
-        let app = NSWorkspace.shared.frontmostApplication
+        let sourceBundleId: String?
+        let sourceName: String?
+        if let explicitBundleId = Self.sourceBundleId(from: items) {
+            sourceBundleId = explicitBundleId
+            sourceName = Self.resolveAppName(for: explicitBundleId)
+        } else if let fallbackSource {
+            sourceBundleId = fallbackSource.bundleId
+            sourceName = fallbackSource.name ?? fallbackSource.bundleId.flatMap(Self.resolveAppName(for:))
+        } else {
+            let app = NSWorkspace.shared.frontmostApplication
+            sourceBundleId = app?.bundleIdentifier
+            sourceName = app?.localizedName
+        }
+
         return CaptureBuilder.Input(
             utis: utis, data: data,
-            sourceBundleId: app?.bundleIdentifier, sourceName: app?.localizedName
+            sourceBundleId: sourceBundleId, sourceName: sourceName
         )
+    }
+
+    /// Reads the optional `org.nspasteboard.source` UTF-8 bundle identifier, ignoring blank values.
+    private static func sourceBundleId(from items: [NSPasteboardItem]) -> String? {
+        let sourceType = NSPasteboard.PasteboardType(PasteboardUTIs.source)
+        for item in items {
+            guard let data = item.data(forType: sourceType),
+                let raw = String(data: data, encoding: .utf8)
+            else { continue }
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        return nil
+    }
+
+    private static func resolveAppName(for bundleId: String) -> String? {
+        if let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId).first,
+            let name = running.localizedName, !name.isEmpty
+        {
+            return name
+        }
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleId) {
+            let name = FileManager.default.displayName(atPath: url.path)
+            if !name.isEmpty { return name }
+            return url.deletingPathExtension().lastPathComponent
+        }
+        return nil
     }
 
     private static let imageExtensions: Set<String> = [
