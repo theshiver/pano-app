@@ -107,22 +107,22 @@ public actor CaptureEngine {
     }
 
     /// Reads the current pasteboard into a plain value. Flattens every item's representations into
-    /// one ordered list (Maccy merges multi-item copies the same way); marker/whitelist filtering
-    /// happens in CaptureBuilder.
+    /// one ordered list (Maccy merges multi-item copies the same way), applying
+    /// `PasteboardUTIs.filteredUTIs(from:)` before reading bytes so concealed and transient items
+    /// never expose payload bytes.
     private static func read(_ pb: NSPasteboard) -> CaptureBuilder.Input? {
         guard let items = pb.pasteboardItems else { return nil }
-        let allTypes = Set(items.flatMap { $0.types.map(\.rawValue) })
-        if !allTypes.isDisjoint(with: PasteboardUTIs.markers) { return nil }
-        let hasPNG = allTypes.contains(PasteboardUTIs.png)
+        let rawTypes = items.flatMap { $0.types.map(\.rawValue) }
+        guard let allowed = PasteboardUTIs.filteredUTIs(from: rawTypes) else { return nil }
+        let allowedSet = Set(allowed)
 
         var utis: [String] = []
         var data: [String: Data] = [:]
         for item in items {
             for type in item.types {
                 let uti = type.rawValue
-                guard PasteboardUTIs.whitelist.contains(uti) else { continue }
-                if uti == PasteboardUTIs.tiff && hasPNG { continue }
-                if data[uti] == nil, let bytes = item.data(forType: type) {
+                guard allowedSet.contains(uti), data[uti] == nil else { continue }
+                if let bytes = item.data(forType: type) {
                     utis.append(uti)
                     data[uti] = bytes
                 }
@@ -148,21 +148,13 @@ public actor CaptureEngine {
         )
     }
 
-    private static let imageExtensions: Set<String> = [
-        "jpg", "jpeg", "png", "gif", "heic", "heif", "tiff", "tif", "bmp", "webp",
-    ]
-
-    private static func isImageFile(_ url: URL) -> Bool {
-        imageExtensions.contains(url.pathExtension.lowercased())
-    }
-
     /// Reads the raw bytes of the first image file among the pasteboard's file URLs, through the
     /// security-scoped resource so the sandbox grants access. No decode/re-encode — a large JPG is
     /// stored as-is (fast, small), and only decoded lazily by the preview when it is selected.
     private static func imageBytesFromFileURLs(on pb: NSPasteboard) -> (uti: String, data: Data)? {
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
         guard let urls = pb.readObjects(forClasses: [NSURL.self], options: options) as? [URL],
-            let url = urls.first(where: isImageFile),
+            let url = urls.first(where: { imageUTI(for: $0) != nil }),
             let uti = imageUTI(for: url)
         else { return nil }
         let scoped = url.startAccessingSecurityScopedResource()
