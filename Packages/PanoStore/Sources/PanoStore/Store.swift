@@ -123,9 +123,10 @@ public actor Store {
             try SourceApp.fetchAll(
                 db,
                 sql: """
-                    SELECT source_bundle_id, MAX(source_name) AS source_name, COUNT(*) AS clip_count
-                    FROM clip WHERE source_bundle_id IS NOT NULL
-                    GROUP BY source_bundle_id ORDER BY MAX(last_seen_at) DESC LIMIT ?
+                    SELECT source_bundle_id, source_name, clip_count
+                    FROM source_app_summary
+                    ORDER BY last_seen_at DESC
+                    LIMIT ?
                     """,
                 arguments: [limit]
             )

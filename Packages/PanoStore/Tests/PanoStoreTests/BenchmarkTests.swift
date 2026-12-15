@@ -273,3 +273,53 @@ func filteredSearchUnder10msAt100kRows() async throws {
     }
     #expect(codeMedian < 10.0)
 }
+
+@Test(
+    "sourceApps under 10 ms at 100k rows",
+    .enabled(if: ProcessInfo.processInfo.environment["PANO_BENCH"] != nil)
+)
+func sourceAppsUnder10msAt100kRows() async throws {
+    let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("pano-bench-\(UUID().uuidString)", isDirectory: true)
+    let store = try Store(folder: folder)
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let sourceApps: [(bundleId: String, name: String)] = (0..<25).map { idx in
+        ("com.example.app\(idx)", "App \(idx)")
+    }
+    let now = Date()
+    var captures: [ClipCapture] = []
+    captures.reserveCapacity(100_000)
+    for i in 0..<100_000 {
+        let app = sourceApps[i % sourceApps.count]
+        let s = "clip-\(i)"
+        captures.append(
+            ClipCapture(
+                kind: .text,
+                content: s,
+                representations: [.init(uti: "public.utf8-plain-text", data: Data(s.utf8))],
+                sourceBundleId: app.bundleId,
+                sourceName: app.name
+            )
+        )
+    }
+    try await store.insertAll(captures, now: now)
+    #expect(try await store.count() == 100_000)
+
+    _ = try await store.sourceApps(limit: 12)  // warm
+    var timings: [Double] = []
+    var appCount = 0
+    for _ in 0..<7 {
+        let t0 = DispatchTime.now()
+        let apps = try await store.sourceApps(limit: 12)
+        timings.append(Double(DispatchTime.now().uptimeNanoseconds - t0.uptimeNanoseconds) / 1_000_000)
+        appCount = apps.count
+    }
+    let median = timings.sorted()[timings.count / 2]
+    print(
+        "median sourceApps(limit: 12) over 100k rows: "
+            + "\(String(format: "%.2f", median)) ms (\(appCount) apps returned)"
+    )
+    #expect(appCount == 12)
+    #expect(median < 10.0)
+}
