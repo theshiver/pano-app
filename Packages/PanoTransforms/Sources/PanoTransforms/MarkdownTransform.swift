@@ -9,8 +9,48 @@ public struct MarkdownTransform: Transform {
     public init() {}
 
     // Block markers at line start, or inline emphasis/code/link markers.
+    private static let markupRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"(?m)^\s{0,3}(?:#{1,6}\s|[-*+]\s|\d+\.\s|>\s?|```)|\*\*|__|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)"#
+    )
+
+    private static let allowedSchemes: Set<String> = ["http", "https", "mailto"]
+
     public func applies(to text: String) -> Bool {
-        text.contains(/(?m)^\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s?|```)|\*\*|__|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)/)
+        let hasPotentialMarkup =
+            text.utf8.withContiguousStorageIfAvailable { Self.containsMarkupTriggerBuffer($0) }
+            ?? Self.containsMarkupTriggerUTF8(text.utf8)
+        guard hasPotentialMarkup, let regex = Self.markupRegex else { return false }
+        let range = NSRange(location: 0, length: text.utf16.count)
+        return regex.firstMatch(in: text, range: range) != nil
+    }
+
+    private static func isMarkupTriggerByte(_ byte: UInt8) -> Bool {
+        if byte >= 0x80 { return true }
+        switch byte {
+        case 0x23, 0x2A, 0x2B, 0x2D, 0x30...0x39, 0x3E, 0x5B, 0x5F, 0x60:
+            // #, *, +, -, 0-9, >, [, _, `
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func containsMarkupTriggerBuffer(_ buffer: UnsafeBufferPointer<UInt8>) -> Bool {
+        guard let base = buffer.baseAddress else { return false }
+        let count = buffer.count
+        var i = 0
+        while i < count {
+            if isMarkupTriggerByte(base[i]) { return true }
+            i += 1
+        }
+        return false
+    }
+
+    private static func containsMarkupTriggerUTF8(_ utf8: String.UTF8View) -> Bool {
+        for byte in utf8 where isMarkupTriggerByte(byte) {
+            return true
+        }
+        return false
     }
 
     public func apply(_ input: String) throws -> TransformOutput {
@@ -69,7 +109,9 @@ public struct MarkdownTransform: Transform {
                     if inline.contains(.code) { piece = "<code>\(piece)</code>" }
                     if inline.contains(.emphasized) { piece = "<em>\(piece)</em>" }
                     if inline.contains(.stronglyEmphasized) { piece = "<strong>\(piece)</strong>" }
-                    if let link = run.link { piece = "<a href=\"\(Self.escape(link.absoluteString))\">\(piece)</a>" }
+                    if let link = run.link, Self.isAllowedLink(link) {
+                        piece = "<a href=\"\(Self.escape(link.absoluteString))\">\(piece)</a>"
+                    }
                 }
                 body += piece
             }
@@ -94,6 +136,11 @@ public struct MarkdownTransform: Transform {
         flush()
         for closed in openLists.reversed() { html += "</\(closed.tag)>" }
         return TransformOutput(text, html: html)
+    }
+
+    private static func isAllowedLink(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return allowedSchemes.contains(scheme)
     }
 
     private static func escape(_ s: String) -> String {

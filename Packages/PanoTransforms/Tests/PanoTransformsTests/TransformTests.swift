@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import PanoTransforms
@@ -133,4 +134,218 @@ import Testing
     #expect(md.applies(to: "Intro line\n## Subheading"))
     #expect(md.applies(to: "Intro line\n  - indented item"))
     #expect(md.applies(to: "Intro line\n> quoted line"))
+}
+
+@Test func markdownAllowsOnlySafeLinkSchemes() throws {
+    let md = MarkdownTransform()
+
+    let allowed = try md.apply(
+        "[http](http://example.com) [https](https://example.com) [mail](mailto:hi@example.com) "
+            + "[upper](HTTPS://example.com/path)")
+    let allowedHTML = try #require(allowed.html)
+    #expect(allowedHTML.contains("<a href=\"http://example.com\">http</a>"))
+    #expect(allowedHTML.contains("<a href=\"https://example.com\">https</a>"))
+    #expect(allowedHTML.contains("<a href=\"mailto:hi@example.com\">mail</a>"))
+    #expect(allowedHTML.lowercased().contains("<a href=\"https://example.com/path\">upper</a>"))
+
+    let disallowedCases = [
+        "[marker link](javascript:void(0))",
+        "[mixed](JaVaScRiPt:alert(1))",
+        "[data](data:text/plain;base64,SGVsbG8=)",
+        "[local](file:///etc/hosts)",
+        "[vb](vbscript:msgbox(1))",
+        "[custom](myapp://open)",
+        "[relative](/etc/hosts)",
+    ]
+    for input in disallowedCases {
+        let out = try md.apply(input)
+        let html = try #require(out.html)
+        #expect(!html.contains("<a "))
+        #expect(!html.contains("href="))
+    }
+
+    let escaped = try md.apply("[1 < 2 & \"3\"](javascript:void(0))")
+    #expect(escaped.text == "1 < 2 & \"3\"")
+    #expect(escaped.html == "<p>1 &lt; 2 &amp; &quot;3&quot;</p>")
+}
+
+// MARK: - Reference Equivalence & Benchmarks
+
+private func referenceClean(_ text: String) -> String {
+    var s = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+    s = s.replacingOccurrences(of: "\u{00AD}", with: "")
+    s = s.replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression)
+    s = s.replacingOccurrences(of: " *\\n", with: "\n", options: .regularExpression)
+    s = s.replacingOccurrences(of: "\\n{3,}", with: "\n\n", options: .regularExpression)
+    return s.trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+private func referenceApplicableBaseline(to text: String) -> [String] {
+    var ids: [String] = []
+    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let first = trimmed.first, first == "{" || first == "[",
+        (try? JSONSerialization.jsonObject(with: Data(trimmed.utf8))) != nil
+    {
+        ids.append("json")
+    }
+    if trimmed.count >= 8, trimmed.count % 4 == 0 {
+        let charset = CharacterSet(
+            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")
+        if trimmed.unicodeScalars.allSatisfy(charset.contains),
+            let data = Data(base64Encoded: trimmed),
+            let decoded = String(data: data, encoding: .utf8),
+            !decoded.isEmpty, decoded != trimmed
+        {
+            let printable = decoded.unicodeScalars.filter {
+                !$0.properties.isDefaultIgnorableCodePoint && ($0.value >= 32 || $0 == "\n" || $0 == "\t")
+            }
+            if Double(printable.count) / Double(decoded.unicodeScalars.count) > 0.9 {
+                ids.append("b64")
+            }
+        }
+    }
+    let segments = trimmed.split(separator: ".", omittingEmptySubsequences: false)
+    if segments.count == 3, segments.allSatisfy({ !$0.isEmpty }) {
+        func pretty(_ s: String) -> String? {
+            var b = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
+            while b.count % 4 != 0 { b += "=" }
+            guard let data = Data(base64Encoded: b), let obj = try? JSONSerialization.jsonObject(with: data),
+                let p = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys])
+            else { return nil }
+            return String(decoding: p, as: UTF8.self)
+        }
+        if let h = pretty(String(segments[0])), h.contains("alg"), pretty(String(segments[1])) != nil {
+            ids.append("jwt")
+        }
+    }
+    if !trimmed.isEmpty, !trimmed.contains(where: \.isNewline) {
+        let hasPercent = trimmed.range(of: "%[0-9A-Fa-f]{2}", options: .regularExpression) != nil
+        let needsEnc = CharacterSet(charactersIn: " \"<>{}|\\^`").union(.whitespaces)
+        if hasPercent || (trimmed.contains("://") && trimmed.rangeOfCharacter(from: needsEnc) != nil) {
+            ids.append("url")
+        }
+    }
+    if (1...200).contains(trimmed.count), !trimmed.contains(where: \.isNewline),
+        trimmed.contains(where: \.isLetter),
+        SlugTransform().applies(to: text)
+    {
+        ids.append("slug")
+    }
+    let mdPattern = #"(?m)^\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s?|```)|\*\*|__|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)"#
+    if text.range(of: mdPattern, options: .regularExpression) != nil {
+        ids.append("markdown")
+    }
+    if text != referenceClean(text) {
+        ids.append("clean")
+    }
+    let lower = trimmed.lowercased()
+    if lower.hasPrefix("#") || lower.hasPrefix("rgb") || lower.hasPrefix("hsl") {
+        if ColourTransform().applies(to: text) {
+            ids.append("colour")
+        }
+    }
+    return ids
+}
+
+@Test func refactoredTransformsMatchReferenceAcrossEdgeCases() throws {
+    let validJWT =
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+        + ".eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ"
+        + ".SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+
+    let samples: [String] = [
+        "",
+        "   ",
+        "\n\n",
+        "already clean text",
+        "already clean\n\nwith two newlines",
+        "leading space",
+        " leading space",
+        "trailing space ",
+        "\u{00A0}non-breaking leading",
+        "non-breaking\u{00A0}middle",
+        "soft\u{00AD}hyphen",
+        "tab\there",
+        "double  space",
+        "space before newline \nnext",
+        "line1\n\n\nline2",
+        "crlf\r\nline",
+        "cr\rline",
+        "  {\"a\":1,\"b\":[2,3]}  \n",
+        "[1, 2, 3]",
+        "{not valid json",
+        "[not valid json]",
+        "SGVsbG8sIFBhbm8h",
+        "  SGVsbG8sIFBhbm8h  \n",
+        "deadbeefdeadbeef",
+        "short",
+        "not!base64==",
+        validJWT,
+        "  \(validJWT)  ",
+        "a.b.c",
+        "a.b.c.d",
+        "https://example.com/a%20b",
+        "https://example.com/a b",
+        "https://example.com/100%ZZ",
+        "https://example.com/clean",
+        "https://example.com/multi\nline",
+        "Merhaba Dünya! Bu bir Başlık",
+        "already-a-slug",
+        String(repeating: "a ", count: 100),  // 200 chars trimmed -> 199
+        String(repeating: "a ", count: 105),  // > 200 chars
+        "#fff",
+        "  #2A6DF0\n",
+        "#12345678",
+        "#123456789",
+        "RGB(42, 109, 240)",
+        "HSL(120, 100%, 50%)",
+        "rgba(0, 0, 0, 0.5)",
+        "# Heading\n\nSome **bold** text",
+        "plain sentence without markdown",
+        String(repeating: "Plain paragraph line without markup.\n", count: 2000),
+    ]
+
+    let clean = CleanTransform()
+    for sample in samples {
+        let expectedClean = referenceClean(sample)
+        #expect(clean.applies(to: sample) == (sample != expectedClean))
+        #expect(try clean.apply(sample).text == expectedClean)
+
+        let actualIds = Transforms.applicable(to: sample).map(\.id)
+        let expectedIds = referenceApplicableBaseline(to: sample)
+        #expect(actualIds == expectedIds)
+    }
+}
+
+@Test func largeClipApplicableBenchmarkIsAtLeastFiveTimesFaster() {
+    let plainLine = "This is a clean plain text line without any special formatting or extra spaces.\n"
+    let plain500KB = String(repeating: plainLine, count: 6500).trimmingCharacters(in: .whitespacesAndNewlines)
+    let md500KB = "# Large Document\n\n" + plain500KB
+
+    // Warm up one-time static initialization before measuring.
+    _ = referenceApplicableBaseline(to: "warmup")
+    _ = Transforms.applicable(to: "warmup")
+
+    let clock = ContinuousClock()
+    var baselineTotal = Duration.zero
+    var optimizedTotal = Duration.zero
+
+    for input in [plain500KB, md500KB] {
+        let baseStart = clock.now
+        let baselineIds = referenceApplicableBaseline(to: input)
+        baselineTotal += baseStart.duration(to: clock.now)
+
+        let optStart = clock.now
+        let optimizedIds = Transforms.applicable(to: input).map(\.id)
+        optimizedTotal += optStart.duration(to: clock.now)
+
+        #expect(optimizedIds == baselineIds)
+    }
+
+    let baselineSeconds =
+        Double(baselineTotal.components.seconds) + Double(baselineTotal.components.attoseconds) / 1e18
+    let optimizedSeconds =
+        Double(optimizedTotal.components.seconds) + Double(optimizedTotal.components.attoseconds) / 1e18
+    #expect(optimizedSeconds > 0)
+    #expect(baselineSeconds / max(optimizedSeconds, 1e-9) >= 5.0)
 }

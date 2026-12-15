@@ -6,13 +6,13 @@ import SwiftUI
 final class OnboardingController {
     private let prefs: Preferences
     private let supportsAutoPaste: Bool
-    private let onComplete: (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+    private let onComplete: (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
     private var window: NSWindow?
 
     init(
         prefs: Preferences,
         supportsAutoPaste: Bool,
-        onComplete: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+        onComplete: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
     ) {
         self.prefs = prefs
         self.supportsAutoPaste = supportsAutoPaste
@@ -54,9 +54,10 @@ final class OnboardingController {
         let hosting = NSHostingView(
             rootView: OnboardingView(
                 hotKeyDisplay: prefs.hotKeyDisplay,
-                supportsAutoPaste: supportsAutoPaste
-            ) { [weak self] loadSamples, enableAutoPaste in
-                self?.onComplete(loadSamples, enableAutoPaste)
+                supportsAutoPaste: supportsAutoPaste,
+                automaticallyChecksForUpdates: prefs.automaticallyChecksForUpdates
+            ) { [weak self] loadSamples, enableAutoPaste, checkForUpdates in
+                self?.onComplete(loadSamples, enableAutoPaste, checkForUpdates)
                 self?.close()
             }
         )
