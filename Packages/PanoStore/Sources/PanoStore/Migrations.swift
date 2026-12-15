@@ -202,6 +202,34 @@ enum Migrations {
             )
         }
 
+        migrator.registerMigration("v1.2-exclude-masked-fts") { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO clip_fts(clip_fts, rowid, content, ocr_text)
+                    SELECT 'delete', id, content, ocr_text FROM clip WHERE is_masked = 1;
+
+                    DROP TRIGGER IF EXISTS clip_ai;
+                    DROP TRIGGER IF EXISTS clip_ad;
+                    DROP TRIGGER IF EXISTS clip_au;
+
+                    CREATE TRIGGER clip_ai AFTER INSERT ON clip WHEN new.is_masked = 0 BEGIN
+                        INSERT INTO clip_fts(rowid, content, ocr_text)
+                        VALUES (new.id, new.content, new.ocr_text);
+                    END;
+                    CREATE TRIGGER clip_ad AFTER DELETE ON clip WHEN old.is_masked = 0 BEGIN
+                        INSERT INTO clip_fts(clip_fts, rowid, content, ocr_text)
+                        VALUES ('delete', old.id, old.content, old.ocr_text);
+                    END;
+                    CREATE TRIGGER clip_au AFTER UPDATE OF content, ocr_text ON clip WHEN new.is_masked = 0 BEGIN
+                        INSERT INTO clip_fts(clip_fts, rowid, content, ocr_text)
+                        VALUES ('delete', old.id, old.content, old.ocr_text);
+                        INSERT INTO clip_fts(rowid, content, ocr_text)
+                        VALUES (new.id, new.content, new.ocr_text);
+                    END;
+                    """
+            )
+        }
+
         return migrator
     }
 }

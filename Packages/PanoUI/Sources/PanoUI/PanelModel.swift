@@ -254,6 +254,7 @@ public final class PanelModel {
     }
 
     public func addClip(_ clipId: Int64, toPinboard id: Int64) {
+        if items.first(where: { $0.id == clipId })?.isMasked == true { return }
         Task {
             try? await store.addToPinboard(clipId: clipId, pinboardId: id)
             if selectedPinboardId == id {
@@ -263,7 +264,8 @@ public final class PanelModel {
     }
 
     public func toggleSelectedClipInPinboard(rank: Int) {
-        guard let clipId = selectedId, pinboards.indices.contains(rank - 1) else { return }
+        guard let item = selectedItem, !item.isMasked, pinboards.indices.contains(rank - 1) else { return }
+        let clipId = item.id
         let boardId = pinboards[rank - 1].id
         Task {
             let member = (try? await store.pinboardIds(of: clipId))?.contains(boardId) ?? false
@@ -285,7 +287,7 @@ public final class PanelModel {
     }
 
     private func recomputeAvailableTransforms() {
-        guard let item = selectedItem, item.kind != .image, item.kind != .file,
+        guard let item = selectedItem, !item.isMasked, item.kind != .image, item.kind != .file,
             let content = item.content, !content.isEmpty
         else {
             availableTransforms = []
@@ -295,7 +297,9 @@ public final class PanelModel {
     }
 
     private func recomputeTransformOutput() {
-        guard let transform = activeTransform, let content = selectedItem?.content else {
+        guard let item = selectedItem, !item.isMasked, let transform = activeTransform,
+            let content = item.content
+        else {
             transformOutput = nil
             return
         }
@@ -361,7 +365,7 @@ public final class PanelModel {
     }
 
     private var selectedIsMarkdown: Bool {
-        guard let item = selectedItem, item.kind == .code, item.content != nil else { return false }
+        guard let item = selectedItem, !item.isMasked, item.kind == .code, item.content != nil else { return false }
         return PreviewCache.shared.language(for: item) == .markdown
     }
 
@@ -419,7 +423,8 @@ public final class PanelModel {
     }
 
     public func togglePin(_ id: Int64) {
-        guard let item = items.first(where: { $0.id == id }) else { return }
+        // A clip pinned before masked clips lost pinning must still be unpinnable, or it never expires.
+        guard let item = items.first(where: { $0.id == id }), item.isPinned || !item.isMasked else { return }
         let newValue = !item.isPinned
         Task {
             try? await store.setPinned(newValue, id: id)

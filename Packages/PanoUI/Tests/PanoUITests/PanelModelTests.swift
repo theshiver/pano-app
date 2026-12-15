@@ -538,3 +538,66 @@ private func clip(
     try await Task.sleep(for: .milliseconds(50))
     #expect(model.items.map(\.content) == ["let pinned = 1", "let newer = 2"])
 }
+
+@MainActor
+@Test func maskedClipBlocksTransformsEvenWhenTypingTransformName() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let jwt =
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
+        + "eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IlRlc3QifQ."
+        + "SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+    try await store.insert(
+        ClipCapture(
+            kind: .text,
+            content: jwt,
+            representations: [.init(uti: "public.utf8-plain-text", data: Data(jwt.utf8))],
+            sensitivity: .secret,
+            isMasked: true
+        )
+    )
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.selectedItem?.isMasked == true)
+    #expect(model.availableTransforms.isEmpty)
+    #expect(model.transformOutput == nil)
+
+    model.query = "jwt"
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.availableTransforms.isEmpty)
+    #expect(model.activeTransformId == nil)
+    #expect(model.transformOutput == nil)
+
+    model.toggleTransform("jwt")
+    #expect(model.transformOutput == nil)
+}
+
+@MainActor
+@Test func maskedClipBlocksPinAndPinboardActions() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let secretId = try await store.insert(
+        ClipCapture(
+            kind: .text,
+            content: "sk-testmarker1234567890",
+            representations: [.init(uti: "public.utf8-plain-text", data: Data("sk-testmarker1234567890".utf8))],
+            sensitivity: .secret,
+            isMasked: true
+        )
+    )
+    let boardId = try await store.createPinboard(name: "Work", colour: "#2A6DF0", icon: nil)
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+
+    model.togglePin(secretId)
+    model.addClip(secretId, toPinboard: boardId)
+    model.toggleSelectedClipInPinboard(rank: 1)
+    try await Task.sleep(for: .milliseconds(50))
+
+    #expect(model.items.first?.isPinned == false)
+    #expect(try await store.pinboardIds(of: secretId).isEmpty)
+}

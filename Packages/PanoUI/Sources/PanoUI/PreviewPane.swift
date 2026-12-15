@@ -43,12 +43,12 @@ struct PreviewPane: View {
             Spacer(minLength: 6)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 5) {
-                    if item.kind == .code {
+                    if !item.isMasked, item.kind == .code {
                         chip("Highlight", active: model.highlightCode, label: "Syntax highlighting") {
                             model.toggleHighlight()
                         }
                     }
-                    if model.hasImage(item) {
+                    if !item.isMasked, model.hasImage(item) {
                         chip("OCR", active: model.ocrEnabled, label: "Read text in images") { model.toggleOCR() }
                     }
                     ForEach(model.availableTransforms, id: \.id) { transform in
@@ -106,7 +106,7 @@ struct PreviewPane: View {
 
     @ViewBuilder private func body(for item: ClipListItem) -> some View {
         if item.isMasked {
-            centeredNote("Not stored — this looked like a secret.")
+            centeredNote("Hidden — expires automatically.")
         } else if item.kind == .image || item.kind == .file {
             ImagePreview(item: item, model: model)
         } else if let output = model.transformOutput, !output.formats.isEmpty {
