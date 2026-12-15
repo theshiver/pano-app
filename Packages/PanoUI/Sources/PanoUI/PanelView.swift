@@ -59,7 +59,6 @@ public struct PanelView: View {
             model.commandHeld = new.contains(.command)
         }
         .onAppear {
-            model.activate()
             searchFocused = true
         }
         .onChange(of: model.focusRequests) { searchFocused = true }

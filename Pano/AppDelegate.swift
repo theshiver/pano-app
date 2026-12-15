@@ -234,7 +234,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.button?.image = NSImage(named: "MenuBarIcon")
         item.button?.image?.accessibilityDescription = "Pano"
-        item.menu = buildMenu()
         statusItem = item
         refreshStatusItem()
     }
@@ -427,7 +426,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.hide()
             return
         }
-        model?.activate()
         panel.show()
         Task { @MainActor in
             if await engine?.tick() != nil { model?.reload(refreshChrome: true) }
