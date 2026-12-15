@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import Foundation
 import PanoStore
 
@@ -6,6 +7,9 @@ import PanoStore
 /// There is no change notification API, so a 0.5 s timer is the mechanism; idle cost is a single
 /// integer read and no entitlement is required.
 public actor CaptureEngine {
+    /// Upper bound on any single captured pasteboard representation or image file read (25 MiB).
+    public static let maxCaptureBytes = 25 * 1024 * 1024
+
     private let store: Store
     private let interval: Duration
     private var excludedBundleIds: Set<String>
@@ -122,7 +126,7 @@ public actor CaptureEngine {
                 let uti = type.rawValue
                 guard PasteboardUTIs.whitelist.contains(uti) else { continue }
                 if uti == PasteboardUTIs.tiff && hasPNG { continue }
-                if data[uti] == nil, let bytes = item.data(forType: type) {
+                if data[uti] == nil, let bytes = item.data(forType: type), bytes.count <= maxCaptureBytes {
                     utis.append(uti)
                     data[uti] = bytes
                 }
@@ -157,8 +161,8 @@ public actor CaptureEngine {
     }
 
     /// Reads the raw bytes of the first image file among the pasteboard's file URLs, through the
-    /// security-scoped resource so the sandbox grants access. No decode/re-encode — a large JPG is
-    /// stored as-is (fast, small), and only decoded lazily by the preview when it is selected.
+    /// security-scoped resource so the sandbox grants access. Rejects symlinks, non-regular files,
+    /// and files larger than `maxCaptureBytes` using `open` + `fstat` on the same descriptor.
     private static func imageBytesFromFileURLs(on pb: NSPasteboard) -> (uti: String, data: Data)? {
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
         guard let urls = pb.readObjects(forClasses: [NSURL.self], options: options) as? [URL],
@@ -167,8 +171,32 @@ public actor CaptureEngine {
         else { return nil }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let bytes = try? Data(contentsOf: url) else { return nil }
+        guard let bytes = readBoundedRegularFile(at: url, maxBytes: maxCaptureBytes) else { return nil }
         return (uti, bytes)
+    }
+
+    /// Opens `url` without following symlinks or blocking on special files, verifies via `fstat`
+    /// that it is a regular file within `maxBytes`, and reads at most `maxBytes + 1` bytes.
+    static func readBoundedRegularFile(at url: URL, maxBytes: Int = maxCaptureBytes) -> Data? {
+        guard url.isFileURL, maxBytes >= 0, maxBytes < Int.max else { return nil }
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+
+        var st = stat()
+        guard fstat(fd, &st) == 0,
+            (st.st_mode & S_IFMT) == S_IFREG,
+            st.st_size >= 0,
+            st.st_size <= Int64(maxBytes)
+        else {
+            close(fd)
+            return nil
+        }
+
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        guard let bytes = try? handle.read(upToCount: maxBytes + 1),
+            bytes.count <= maxBytes
+        else { return nil }
+        return bytes
     }
 
     private static func imageUTI(for url: URL) -> String? {
