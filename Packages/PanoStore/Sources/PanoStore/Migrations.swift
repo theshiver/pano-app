@@ -114,6 +114,17 @@ enum Migrations {
             )
         }
 
+        migrator.registerMigration("v1.2-filtered-search-indexes") { db in
+            try db.execute(
+                sql: """
+                    CREATE INDEX IF NOT EXISTS idx_clip_source_pinned_last_seen
+                        ON clip(source_bundle_id, is_pinned DESC, last_seen_at DESC);
+                    CREATE INDEX IF NOT EXISTS idx_clip_kind_pinned_last_seen
+                        ON clip(kind, is_pinned DESC, last_seen_at DESC);
+                    """
+            )
+        }
+
         return migrator
     }
 }

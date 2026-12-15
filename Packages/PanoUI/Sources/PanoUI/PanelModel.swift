@@ -135,7 +135,7 @@ public final class PanelModel {
             async let fetchedBytes: Int64? = fetchChrome ? await store.storageBytes() : nil
             let newItems: [ClipListItem]? =
                 fetchItems
-                ? await fetch(appId.map { "app:\($0) " + searchText } ?? searchText, pinboardId: boardId)
+                ? await fetch(searchText, pinboardId: boardId, sourceBundleId: appId)
                 : nil
             let newApps = await fetchedApps
             let newPinboards = await fetchedPinboards
@@ -162,10 +162,12 @@ public final class PanelModel {
         }
     }
 
-    private func fetch(_ query: String, pinboardId: Int64?) async -> [ClipListItem] {
+    private func fetch(_ query: String, pinboardId: Int64?, sourceBundleId: String?) async -> [ClipListItem] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty, pinboardId == nil { return (try? await store.recent()) ?? [] }
-        return (try? await store.search(trimmed, pinboardId: pinboardId)) ?? []
+        if trimmed.isEmpty, pinboardId == nil, sourceBundleId == nil {
+            return (try? await store.recent()) ?? []
+        }
+        return (try? await store.search(trimmed, pinboardId: pinboardId, sourceBundleId: sourceBundleId)) ?? []
     }
 
     private static let transformIds = Set(Transforms.all.map(\.id))

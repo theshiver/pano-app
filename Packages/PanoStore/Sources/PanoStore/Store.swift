@@ -135,11 +135,16 @@ public actor Store {
     /// Structured search: bare words hit the FTS index; `app:`/`type:`/`pinned:`/`>7d`/`<2h`
     /// become predicates (docs/02-architecture.md). Parsed to a `SearchQuery`, then SQL is built
     /// with bound parameters. A terms-only query keeps the fast top-N-rowids path (<2ms at 100k).
-    public func search(_ raw: String, pinboardId: Int64? = nil, limit: Int = 200, now: Date = Date()) throws
-        -> [ClipListItem]
-    {
+    public func search(
+        _ raw: String,
+        pinboardId: Int64? = nil,
+        sourceBundleId: String? = nil,
+        limit: Int = 200,
+        now: Date = Date()
+    ) throws -> [ClipListItem] {
         var query = SearchQuery(parsing: raw)
         query.pinboardId = pinboardId
+        query.sourceBundleId = sourceBundleId
         let trimmedTerms = query.terms.trimmingCharacters(in: .whitespaces)
 
         if !query.hasFilters {
@@ -166,13 +171,22 @@ public actor Store {
         }
     }
 
-    private func filtered(_ query: SearchQuery, terms: String, limit: Int, now: Date) throws -> [ClipListItem] {
+    private func filteredStatement(
+        _ query: SearchQuery,
+        terms: String,
+        limit: Int,
+        now: Date
+    ) -> (sql: String, arguments: StatementArguments) {
         var wheres: [String] = []
         var args: [DatabaseValueConvertible] = []
 
         if !terms.isEmpty, let pattern = FTS5Pattern(matchingAllPrefixesIn: terms) {
             wheres.append("clip.id IN (SELECT rowid FROM clip_fts WHERE clip_fts MATCH ?)")
             args.append(pattern)
+        }
+        if let sourceBundleId = query.sourceBundleId {
+            wheres.append("clip.source_bundle_id = ?")
+            args.append(sourceBundleId)
         }
         if let app = query.app {
             wheres.append("(clip.source_bundle_id LIKE ? OR clip.source_name LIKE ?)")
@@ -201,17 +215,64 @@ public actor Store {
 
         let clause = wheres.isEmpty ? "1" : wheres.joined(separator: " AND ")
         args.append(limit)
+        let sql = """
+            SELECT \(ClipListItem.columns) FROM clip
+            WHERE \(clause)
+            ORDER BY clip.is_pinned DESC, clip.last_seen_at DESC
+            LIMIT ?
+            """
+        return (sql, StatementArguments(args))
+    }
+
+    private func filtered(_ query: SearchQuery, terms: String, limit: Int, now: Date) throws -> [ClipListItem] {
+        let (sql, arguments) = filteredStatement(query, terms: terms, limit: limit, now: now)
         return try dbQueue.read { db in
-            try ClipListItem.fetchAll(
-                db,
-                sql: """
+            try ClipListItem.fetchAll(db, sql: sql, arguments: arguments)
+        }
+    }
+
+    /// Returns SQLite `EXPLAIN QUERY PLAN` detail lines for the query `search` would execute.
+    func explainSearch(
+        _ raw: String,
+        pinboardId: Int64? = nil,
+        sourceBundleId: String? = nil,
+        limit: Int = 200,
+        now: Date = Date()
+    ) throws -> [String] {
+        var query = SearchQuery(parsing: raw)
+        query.pinboardId = pinboardId
+        query.sourceBundleId = sourceBundleId
+        let trimmedTerms = query.terms.trimmingCharacters(in: .whitespaces)
+
+        let sql: String
+        let arguments: StatementArguments
+        if !query.hasFilters {
+            if trimmedTerms.isEmpty {
+                sql =
+                    "SELECT \(ClipListItem.columns) FROM clip "
+                    + "ORDER BY clip.is_pinned DESC, clip.last_seen_at DESC LIMIT ?"
+                arguments = StatementArguments([limit])
+            } else {
+                guard let pattern = FTS5Pattern(matchingAllPrefixesIn: trimmedTerms) else { return [] }
+                sql = """
                     SELECT \(ClipListItem.columns) FROM clip
-                    WHERE \(clause)
+                    WHERE clip.id IN (
+                        SELECT rowid FROM clip_fts WHERE clip_fts MATCH ? ORDER BY rowid DESC LIMIT ?
+                    )
                     ORDER BY clip.is_pinned DESC, clip.last_seen_at DESC
-                    LIMIT ?
-                    """,
-                arguments: StatementArguments(args)
-            )
+                    """
+                let args: [any DatabaseValueConvertible] = [pattern, limit]
+                arguments = StatementArguments(args)
+            }
+        } else {
+            let statement = filteredStatement(query, terms: trimmedTerms, limit: limit, now: now)
+            sql = statement.sql
+            arguments = statement.arguments
+        }
+
+        return try dbQueue.read { db in
+            try Row.fetchAll(db, sql: "EXPLAIN QUERY PLAN \(sql)", arguments: arguments)
+                .compactMap { $0["detail"] as String? }
         }
     }
 
