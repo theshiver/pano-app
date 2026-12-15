@@ -6,12 +6,8 @@
 
     @MainActor
     final class UpdateService {
-        private static let latestReleaseAPI =
-            URL(string: "https://api.github.com/repos/theshiver/pano-app/releases/latest")
-            ?? URL(fileURLWithPath: "/")
-        private static let releasesPageURL =
-            URL(string: "https://github.com/theshiver/pano-app/releases/latest")
-            ?? URL(fileURLWithPath: "/")
+        private static let latestReleaseAPI = UpdateURLValidator.latestReleaseAPIURL
+        private static let releasesPageURL = UpdateURLValidator.releasesPageURL
         private static let expectedBundleId = "com.cancetin.pano"
         private static let expectedTeamId = "S2RH54MMT3"
         private static let checkInterval: TimeInterval = 86_400
@@ -149,7 +145,8 @@
             configuration.urlCache = nil
             configuration.httpCookieStorage = nil
 
-            let session = URLSession(configuration: configuration)
+            let delegate = APIRedirectDelegate()
+            let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
             defer { session.finishTasksAndInvalidate() }
 
             var request = URLRequest(url: Self.latestReleaseAPI)
@@ -212,24 +209,11 @@
         }
 
         private static func validatedPageURL(_ raw: String) -> URL {
-            guard let url = URL(string: raw),
-                url.scheme?.lowercased() == "https",
-                url.host?.lowercased() == "github.com"
-            else {
-                return releasesPageURL
-            }
-            return url
+            UpdateURLValidator.validatedPageURL(raw)
         }
 
         private static func validatedAssetURL(_ raw: String) -> URL? {
-            guard let url = URL(string: raw),
-                url.scheme?.lowercased() == "https",
-                let host = url.host?.lowercased(),
-                host == "github.com" || host == "objects.githubusercontent.com"
-            else {
-                return nil
-            }
-            return url
+            UpdateURLValidator.validatedAssetURL(raw)
         }
 
         // MARK: Install
@@ -582,6 +566,22 @@
         }
     }
 
+    private final class APIRedirectDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        func urlSession(
+            _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            if let url = request.url, UpdateURLValidator.isAllowedAPIRedirectURL(url) {
+                completionHandler(request)
+            } else {
+                completionHandler(nil)
+            }
+        }
+    }
+
     private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         private let destinationURL: URL
         private let onProgress: @Sendable (Double?) -> Void
@@ -617,9 +617,32 @@
 
         func urlSession(
             _ session: URLSession,
+            task: URLSessionTask,
+            willPerformHTTPRedirection response: HTTPURLResponse,
+            newRequest request: URLRequest,
+            completionHandler: @escaping (URLRequest?) -> Void
+        ) {
+            if let url = request.url, UpdateURLValidator.isAllowedDownloadRedirectURL(url) {
+                completionHandler(request)
+            } else {
+                completionHandler(nil)
+            }
+        }
+
+        func urlSession(
+            _ session: URLSession,
             downloadTask: URLSessionDownloadTask,
             didFinishDownloadingTo location: URL
         ) {
+            guard let http = downloadTask.response as? HTTPURLResponse else {
+                resumeOnce(with: .failure(UpdateError.invalidResponse))
+                return
+            }
+            guard http.statusCode == 200 else {
+                resumeOnce(with: .failure(UpdateError.httpStatus(http.statusCode)))
+                return
+            }
+
             // URLSession deletes the temporary file at `location` as soon as this method returns.
             do {
                 if FileManager.default.fileExists(atPath: destinationURL.path) {
@@ -635,6 +658,8 @@
         func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
             if let error {
                 resumeOnce(with: .failure(error))
+            } else {
+                resumeOnce(with: .failure(UpdateError.invalidResponse))
             }
         }
 
