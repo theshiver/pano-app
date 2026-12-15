@@ -2,11 +2,47 @@ import PanoStore
 import SwiftUI
 
 struct PinboardRail: View {
+    struct ColourOption: Identifiable, Equatable, Sendable {
+        let hex: String
+        let name: String
+        var id: String { hex }
+        var accessibilityLabel: String { String(localized: "Colour \(name)", bundle: .module) }
+    }
+
+    struct IconOption: Identifiable, Equatable, Sendable {
+        let symbol: String
+        let name: String
+        var id: String { symbol }
+        var accessibilityLabel: String { String(localized: "Icon \(name)", bundle: .module) }
+    }
+
     @Bindable var model: PanelModel
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dropTarget: Int64?
 
-    static let colours = ["#E6563D", "#2A6DF0", "#D97706", "#16A34A", "#7C3AED", "#0891B2", "#DB2777", "#6E6E73"]
-    static let icons = ["pin", "briefcase", "star", "bolt", "heart", "folder", "tag", "book"]
+    nonisolated static let colours: [ColourOption] = [
+        ColourOption(hex: "#E6563D", name: String(localized: "Coral", bundle: .module)),
+        ColourOption(hex: "#2A6DF0", name: String(localized: "Blue", bundle: .module)),
+        ColourOption(hex: "#D97706", name: String(localized: "Amber", bundle: .module)),
+        ColourOption(hex: "#16A34A", name: String(localized: "Green", bundle: .module)),
+        ColourOption(hex: "#7C3AED", name: String(localized: "Purple", bundle: .module)),
+        ColourOption(hex: "#0891B2", name: String(localized: "Teal", bundle: .module)),
+        ColourOption(hex: "#DB2777", name: String(localized: "Pink", bundle: .module)),
+        ColourOption(hex: "#6E6E73", name: String(localized: "Slate", bundle: .module)),
+    ]
+
+    nonisolated static let icons: [IconOption] = [
+        IconOption(symbol: "pin", name: String(localized: "Pin", bundle: .module)),
+        IconOption(symbol: "briefcase", name: String(localized: "Briefcase", bundle: .module)),
+        IconOption(symbol: "star", name: String(localized: "Star", bundle: .module)),
+        IconOption(symbol: "bolt", name: String(localized: "Lightning bolt", bundle: .module)),
+        IconOption(symbol: "heart", name: String(localized: "Heart", bundle: .module)),
+        IconOption(symbol: "folder", name: String(localized: "Folder", bundle: .module)),
+        IconOption(symbol: "tag", name: String(localized: "Tag", bundle: .module)),
+        IconOption(symbol: "book", name: String(localized: "Book", bundle: .module)),
+    ]
 
     var body: some View {
         VStack(spacing: 8) {
@@ -20,7 +56,10 @@ struct PinboardRail: View {
                 Image(systemName: "plus")
                     .font(.system(size: 12, weight: .medium))
                     .frame(width: 30, height: 30)
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary, lineWidth: 1))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder(Theme.border(scheme, contrast: contrast), lineWidth: 1)
+                    )
                     .contentShape(RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
@@ -96,10 +135,10 @@ struct PinboardRail: View {
                 .padding(2)
                 .overlay(
                     RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(ring, lineWidth: 1.75)
+                        .strokeBorder(ring, lineWidth: Theme.selectionLineWidth(contrast))
                 )
-                .scaleEffect(targeted ? 1.1 : 1)
-                .animation(.easeOut(duration: 0.12), value: targeted)
+                .scaleEffect(!reduceMotion && targeted ? 1.1 : 1)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: targeted)
         }
         .buttonStyle(.plain)
         .focusable(false)

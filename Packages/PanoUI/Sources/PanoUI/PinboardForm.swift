@@ -11,6 +11,8 @@ struct PinboardForm: View {
     let onSubmit: (String, String, String) -> Void
     let onCancel: () -> Void
 
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var name: String
     @State private var colour: String
     @State private var icon: String
@@ -23,12 +25,12 @@ struct PinboardForm: View {
         switch mode {
         case .create:
             _name = State(initialValue: "")
-            _colour = State(initialValue: PinboardRail.colours[0])
-            _icon = State(initialValue: PinboardRail.icons[0])
+            _colour = State(initialValue: PinboardRail.colours[0].hex)
+            _icon = State(initialValue: PinboardRail.icons[0].symbol)
         case .edit(let board):
             _name = State(initialValue: board.name)
             _colour = State(initialValue: board.colour)
-            _icon = State(initialValue: board.icon ?? PinboardRail.icons[0])
+            _icon = State(initialValue: board.icon ?? PinboardRail.icons[0].symbol)
         }
     }
 
@@ -47,37 +49,55 @@ struct PinboardForm: View {
                 .accessibilityLabel(String(localized: "Pinboard name", bundle: .module))
                 .onSubmit(submit)
             HStack(spacing: 6) {
-                ForEach(PinboardRail.colours, id: \.self) { c in
+                ForEach(PinboardRail.colours) { option in
                     Button {
-                        colour = c
+                        colour = option.hex
                     } label: {
                         Circle()
-                            .fill(Color(hex: c) ?? .gray)
+                            .fill(Color(hex: option.hex) ?? .gray)
                             .frame(width: 18, height: 18)
-                            .overlay(Circle().strokeBorder(.primary, lineWidth: colour == c ? 2 : 0))
-                    }
-                    .buttonStyle(.plain)
-                    .pointer()
-                    .accessibilityLabel(String(localized: "Colour \(c)", bundle: .module))
-                    .accessibilityAddTraits(colour == c ? [.isSelected] : [])
-                }
-            }
-            HStack(spacing: 6) {
-                ForEach(PinboardRail.icons, id: \.self) { i in
-                    Button {
-                        icon = i
-                    } label: {
-                        Image(systemName: i)
-                            .frame(width: 22, height: 22)
-                            .background(
-                                icon == i ? Theme.accent.opacity(0.2) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 5)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(
+                                        colour == option.hex
+                                            ? Color.primary
+                                            : (contrast == .increased
+                                                ? Theme.border(scheme, contrast: contrast) : .clear),
+                                        lineWidth: colour == option.hex ? 2 : 1
+                                    )
                             )
                     }
                     .buttonStyle(.plain)
                     .pointer()
-                    .accessibilityLabel(String(localized: "Icon \(i)", bundle: .module))
-                    .accessibilityAddTraits(icon == i ? [.isSelected] : [])
+                    .accessibilityLabel(option.accessibilityLabel)
+                    .accessibilityAddTraits(colour == option.hex ? [.isSelected] : [])
+                }
+            }
+            HStack(spacing: 6) {
+                ForEach(PinboardRail.icons) { option in
+                    Button {
+                        icon = option.symbol
+                    } label: {
+                        Image(systemName: option.symbol)
+                            .frame(width: 22, height: 22)
+                            .background(
+                                icon == option.symbol
+                                    ? Theme.selectionFill(scheme, contrast: contrast)
+                                    : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 5)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5)
+                                    .strokeBorder(
+                                        icon == option.symbol ? Theme.selectionBorder(contrast) : .clear,
+                                        lineWidth: 1
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .pointer()
+                    .accessibilityLabel(option.accessibilityLabel)
+                    .accessibilityAddTraits(icon == option.symbol ? [.isSelected] : [])
                 }
             }
             HStack {
