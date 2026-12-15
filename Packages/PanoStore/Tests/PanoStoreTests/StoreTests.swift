@@ -18,6 +18,17 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     )
 }
 
+private func largeImage(_ byte: UInt8) -> ClipCapture {
+    let big = Data(repeating: byte, count: ClipContent.inlineThreshold + 10)
+    return ClipCapture(kind: .image, content: nil, representations: [.init(uti: "public.png", data: big)])
+}
+
+private func blobURL(for clipId: Int64, in store: Store, folder: URL) async throws -> URL {
+    let contents = try await store.contents(of: clipId)
+    let name = try #require(contents.first?.blobPath)
+    return folder.appendingPathComponent("Blobs").appendingPathComponent(name)
+}
+
 @Test func insertAndFetchRoundTrip() async throws {
     let (store, folder) = try tempStore()
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -276,4 +287,62 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     #expect(deleted == 1)
     let contents = Set(try await store.recent().compactMap(\.content))
     #expect(contents == ["old", "pinned recent"])
+}
+
+@Test func clearHistoryUnlinksUnpinnedBlobsAndKeepsProtected() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let unpinnedId = try await store.insert(largeImage(1))
+    let pinnedId = try await store.insert(largeImage(2))
+    let pinboardId = try await store.insert(largeImage(3))
+    try await store.setPinned(true, id: pinnedId)
+    let board = try await store.createPinboard(name: "Saved", colour: "#2A6DF0", icon: "pin")
+    try await store.addToPinboard(clipId: pinboardId, pinboardId: board)
+
+    let unpinnedBlob = try await blobURL(for: unpinnedId, in: store, folder: folder)
+    let pinnedBlob = try await blobURL(for: pinnedId, in: store, folder: folder)
+    let pinboardBlob = try await blobURL(for: pinboardId, in: store, folder: folder)
+    #expect(FileManager.default.fileExists(atPath: unpinnedBlob.path))
+    #expect(FileManager.default.fileExists(atPath: pinnedBlob.path))
+    #expect(FileManager.default.fileExists(atPath: pinboardBlob.path))
+
+    #expect(try await store.clearHistory() == 1)
+    #expect(try await store.count() == 2)
+    #expect(!FileManager.default.fileExists(atPath: unpinnedBlob.path))
+    #expect(FileManager.default.fileExists(atPath: pinnedBlob.path))
+    #expect(FileManager.default.fileExists(atPath: pinboardBlob.path))
+}
+
+@Test func clearHistorySinceCutoffUnlinksRecentUnpinnedBlobsAndKeepsProtected() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date()
+    let twoHoursAgo = now.addingTimeInterval(-7200)
+    let tenMinsAgo = now.addingTimeInterval(-600)
+
+    let olderId = try await store.insert(largeImage(1), now: twoHoursAgo)
+    let recentUnpinnedId = try await store.insert(largeImage(2), now: tenMinsAgo)
+    let recentPinnedId = try await store.insert(largeImage(3), now: tenMinsAgo)
+    let recentPinboardId = try await store.insert(largeImage(4), now: tenMinsAgo)
+    try await store.setPinned(true, id: recentPinnedId)
+    let board = try await store.createPinboard(name: "Saved", colour: "#2A6DF0", icon: "pin")
+    try await store.addToPinboard(clipId: recentPinboardId, pinboardId: board)
+
+    let olderBlob = try await blobURL(for: olderId, in: store, folder: folder)
+    let recentUnpinnedBlob = try await blobURL(for: recentUnpinnedId, in: store, folder: folder)
+    let recentPinnedBlob = try await blobURL(for: recentPinnedId, in: store, folder: folder)
+    let recentPinboardBlob = try await blobURL(for: recentPinboardId, in: store, folder: folder)
+    #expect(FileManager.default.fileExists(atPath: olderBlob.path))
+    #expect(FileManager.default.fileExists(atPath: recentUnpinnedBlob.path))
+    #expect(FileManager.default.fileExists(atPath: recentPinnedBlob.path))
+    #expect(FileManager.default.fileExists(atPath: recentPinboardBlob.path))
+
+    #expect(try await store.clearHistory(since: now.addingTimeInterval(-3600)) == 1)
+    #expect(try await store.count() == 3)
+    #expect(!FileManager.default.fileExists(atPath: recentUnpinnedBlob.path))
+    #expect(FileManager.default.fileExists(atPath: olderBlob.path))
+    #expect(FileManager.default.fileExists(atPath: recentPinnedBlob.path))
+    #expect(FileManager.default.fileExists(atPath: recentPinboardBlob.path))
 }
