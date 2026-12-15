@@ -8,8 +8,17 @@ let out = URL(fileURLWithPath: "Pano/Assets.xcassets/AppIcon.appiconset")
 try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
 
 func draw(px: Int) -> Data {
-    let image = NSImage(size: NSSize(width: px, height: px))
-    image.lockFocus()
+    guard
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+        let context = NSGraphicsContext(bitmapImageRep: rep)
+    else {
+        fatalError("Failed to create bitmap context for \(px)px icon")
+    }
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = context
+
     let s = CGFloat(px)
     // macOS icon grid: the squircle occupies ~80% of the canvas.
     let inset = s * 0.1
@@ -31,17 +40,15 @@ func draw(px: Int) -> Data {
             return true
         }
         let size = tinted.size
-        tinted.draw(in: NSRect(x: (s - size.width) / 2, y: (s - size.height) / 2, width: size.width, height: size.height))
+        tinted.draw(
+            in: NSRect(x: (s - size.width) / 2, y: (s - size.height) / 2, width: size.width, height: size.height))
     }
-    image.unlockFocus()
-    let rep = NSBitmapImageRep(
-        bitmapDataPlanes: nil, pixelsWide: px, pixelsHigh: px, bitsPerSample: 8, samplesPerPixel: 4,
-        hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-    image.draw(in: NSRect(x: 0, y: 0, width: px, height: px))
+
     NSGraphicsContext.restoreGraphicsState()
-    return rep.representation(using: .png, properties: [:])!
+    guard let png = rep.representation(using: .png, properties: [:]) else {
+        fatalError("Failed to encode \(px)px icon as PNG")
+    }
+    return png
 }
 
 var entries: [[String: String]] = []

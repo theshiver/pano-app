@@ -22,12 +22,12 @@ enum ReviewPrompt {
         #endif
     }
 
-    static func promptIfEligible(prefs: Preferences) {
+    static func promptIfEligible(prefs: Preferences, in viewController: NSViewController) {
         #if !DIRECT_DISTRIBUTION
             guard isEligible(prefs: prefs) else { return }
             prefs.lastReviewPromptVersion = Preferences.marketingVersion
             NSApp.activate()
-            SKStoreReviewController.requestReview()
+            AppStore.requestReview(in: viewController)
         #endif
     }
 }

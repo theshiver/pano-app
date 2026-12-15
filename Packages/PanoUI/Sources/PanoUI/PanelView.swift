@@ -197,7 +197,7 @@ public struct PanelView: View {
 
     @ViewBuilder private var ghostCompletion: some View {
         if let completion = model.completion {
-            (Text(model.query).foregroundColor(.clear) + Text(completion).foregroundColor(Theme.secondary(scheme)))
+            (Text(model.query).foregroundStyle(.clear) + Text(completion).foregroundStyle(Theme.secondary(scheme)))
                 .font(Theme.searchFont)
                 .lineLimit(1)
                 .allowsHitTesting(false)

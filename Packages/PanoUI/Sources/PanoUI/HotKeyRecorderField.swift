@@ -28,7 +28,7 @@ public struct HotKeyRecorderField: NSViewRepresentable {
             self.display = display
             self.onRecorded = onRecorded
             super.init(frame: .zero)
-            bezelStyle = .rounded
+            bezelStyle = .push
             setButtonType(.momentaryPushIn)
             title = display
             target = self

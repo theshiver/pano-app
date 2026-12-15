@@ -27,18 +27,31 @@ func returnsNilForImageWithoutText() async throws {
 }
 
 private func renderPNG(_ string: String) -> Data {
-    let size = NSSize(width: 400, height: 100)
-    let image = NSImage(size: size)
-    image.lockFocus()
+    let width = 400
+    let height = 100
+    guard
+        let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: width,
+            pixelsHigh: height,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ),
+        let context = NSGraphicsContext(bitmapImageRep: rep)
+    else { return Data() }
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = context
     NSColor.white.setFill()
-    NSRect(origin: .zero, size: size).fill()
+    NSRect(x: 0, y: 0, width: width, height: height).fill()
     let attrs: [NSAttributedString.Key: Any] = [
         .font: NSFont.boldSystemFont(ofSize: 44), .foregroundColor: NSColor.black,
     ]
     (string as NSString).draw(at: NSPoint(x: 12, y: 28), withAttributes: attrs)
-    image.unlockFocus()
-    guard let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
-        let png = rep.representation(using: .png, properties: [:])
-    else { return Data() }
-    return png
+    NSGraphicsContext.restoreGraphicsState()
+    return rep.representation(using: .png, properties: [:]) ?? Data()
 }

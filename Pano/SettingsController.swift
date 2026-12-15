@@ -94,7 +94,7 @@ final class SettingsController {
         self.exclusion = exclusion
         refreshExclusions()
 
-        window.contentView = NSHostingView(
+        window.contentViewController = NSHostingController(
             rootView: SettingsView(
                 prefs: prefs,
                 exclusion: exclusion,
@@ -137,8 +137,10 @@ final class SettingsController {
             window.makeKeyAndOrderFront(nil)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak window, prefs] in
-            guard window?.isVisible == true, NSApp.isActive else { return }
-            ReviewPrompt.promptIfEligible(prefs: prefs)
+            guard let window, window.isVisible, NSApp.isActive,
+                let contentViewController = window.contentViewController
+            else { return }
+            ReviewPrompt.promptIfEligible(prefs: prefs, in: contentViewController)
         }
     }
 

@@ -507,13 +507,13 @@
 
                     group.enter()
                     DispatchQueue.global(qos: .userInitiated).async {
-                        outData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+                        outData = (try? stdoutPipe.fileHandleForReading.readToEnd()) ?? Data()
                         group.leave()
                     }
 
                     group.enter()
                     DispatchQueue.global(qos: .userInitiated).async {
-                        errData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+                        errData = (try? stderrPipe.fileHandleForReading.readToEnd()) ?? Data()
                         group.leave()
                     }
 
