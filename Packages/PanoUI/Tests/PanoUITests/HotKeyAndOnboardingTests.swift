@@ -67,14 +67,22 @@ private func isolatedPreferences() -> (Preferences, UserDefaults, String) {
 
     var receivedSamples = false
     var receivedAutoPaste = true
-    OnboardingState.complete(prefs: prefs, loadSamples: true, enableAutoPaste: false) { loadSamples, enableAutoPaste in
+    var receivedCheckForUpdates = true
+    OnboardingState.complete(
+        prefs: prefs,
+        loadSamples: true,
+        enableAutoPaste: false,
+        checkForUpdates: false
+    ) { loadSamples, enableAutoPaste, checkForUpdates in
         receivedSamples = loadSamples
         receivedAutoPaste = enableAutoPaste
+        receivedCheckForUpdates = checkForUpdates
     }
 
     #expect(prefs.hasSeenOnboarding)
     #expect(receivedSamples)
     #expect(!receivedAutoPaste)
+    #expect(!receivedCheckForUpdates)
     #expect(!OnboardingState.shouldShow(prefs: prefs))
     #expect(OnboardingState.shouldShow(prefs: prefs, force: true))
 }

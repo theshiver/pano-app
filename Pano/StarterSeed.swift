@@ -8,7 +8,7 @@ enum StarterSeed {
         let png = renderSampleErrorPNG()
         let ids = (try? await StarterSamples.seed(into: store, sampleImagePNG: png)) ?? []
         if let imageId = ids.last, ids.count == 3, let png,
-            let text = await OCRService.recognizeText(in: png)
+            case .text(let text) = await OCRService.recognizeText(in: png)
         {
             try? await store.setOCRText(text, id: imageId)
         }

@@ -1,5 +1,4 @@
 import Carbon.HIToolbox
-import Foundation
 import PanoUI
 
 /// Registers a system-wide hotkey with Carbon's `RegisterEventHotKey`, which works inside the App

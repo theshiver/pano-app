@@ -50,3 +50,36 @@ public enum Transforms {
         all.filter { $0.applies(to: text) }
     }
 }
+
+extension String {
+    /// Fast scalar check matching `CharacterSet.whitespacesAndNewlines`.
+    static func isWhitespaceOrNewline(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar.isASCII {
+            switch scalar.value {
+            case 0x09...0x0D, 0x20: return true
+            default: return false
+            }
+        }
+        return CharacterSet.whitespacesAndNewlines.contains(scalar)
+    }
+
+    /// Zero-copy slice trimming leading and trailing `.whitespacesAndNewlines` scalars.
+    func trimmedWhitespaceAndNewlines() -> Substring {
+        let scalars = unicodeScalars
+        var start = scalars.startIndex
+        let end = scalars.endIndex
+        while start < end, Self.isWhitespaceOrNewline(scalars[start]) {
+            scalars.formIndex(after: &start)
+        }
+        var stop = end
+        while stop > start {
+            let prev = scalars.index(before: stop)
+            if Self.isWhitespaceOrNewline(scalars[prev]) {
+                stop = prev
+            } else {
+                break
+            }
+        }
+        return Substring(scalars[start..<stop])
+    }
+}

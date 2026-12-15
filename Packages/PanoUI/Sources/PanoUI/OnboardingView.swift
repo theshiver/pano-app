@@ -8,28 +8,40 @@ public struct OnboardingView: View {
     private let isDirectDistribution: Bool
     private let onHotKeyChanged: () -> Void
     private let onLaunchAtLoginChanged: (Bool) -> Void
-    private let onStart: (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+    private let onStart: (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
 
     @State private var loadSampleClips = true
     @State private var enableAutoPaste = true
+    @State private var checkForUpdates: Bool
     @State private var didRecordHotKey = false
     @Environment(\.colorScheme) private var scheme
 
     public static let width: CGFloat = 460
+
+    public static func footerText(supportsAutoPaste: Bool) -> String {
+        if supportsAutoPaste {
+            return String(
+                localized: "Free and open source (MIT). Clipboard data stays local. Optional update checks use GitHub.",
+                bundle: .module)
+        }
+        return String(localized: "Free and open source (MIT). Zero telemetry, zero network access.", bundle: .module)
+    }
 
     public init(
         prefs: Preferences,
         hotKeyStatus: HotKeyStatusModel = HotKeyStatusModel(),
         supportsAutoPaste: Bool = false,
         isDirectDistribution: Bool = false,
+        automaticallyChecksForUpdates: Bool = true,
         onHotKeyChanged: @escaping () -> Void = {},
         onLaunchAtLoginChanged: @escaping (Bool) -> Void = { _ in },
-        onStart: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+        onStart: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
     ) {
         self.prefs = prefs
         self.hotKeyStatus = hotKeyStatus
         self.supportsAutoPaste = supportsAutoPaste
         self.isDirectDistribution = isDirectDistribution
+        self._checkForUpdates = State(initialValue: automaticallyChecksForUpdates)
         self.onHotKeyChanged = onHotKeyChanged
         self.onLaunchAtLoginChanged = onLaunchAtLoginChanged
         self.onStart = onStart
@@ -42,10 +54,10 @@ public struct OnboardingView: View {
                     .resizable()
                     .frame(width: 64, height: 64)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Welcome to Pano")
+                    Text(String(localized: "Welcome to Pano", bundle: .module))
                         .font(.system(size: 21, weight: .bold))
                         .tracking(-0.3)
-                    Text("Local-only clipboard history for macOS.")
+                    Text(String(localized: "Local-only clipboard history for macOS.", bundle: .module))
                         .font(.system(size: 13.5))
                         .foregroundStyle(.secondary)
                 }
@@ -56,20 +68,28 @@ public struct OnboardingView: View {
             VStack(spacing: 10) {
                 featureRow(
                     symbol: "keyboard",
-                    title: "Open anywhere with \(prefs.hotKeyDisplay)",
+                    title: String(localized: "Open anywhere with \(prefs.hotKeyDisplay)", bundle: .module),
                     detail: supportsAutoPaste
-                        ? "Search by word, type:code, or app:xcode. Press Return to paste."
-                        : "Search by word, type:code, or app:xcode. Press Return to copy, then ⌘V."
+                        ? String(
+                            localized: "Search by word, type:code, or app:xcode. Press Return to paste.",
+                            bundle: .module)
+                        : String(
+                            localized: "Search by word, type:code, or app:xcode. Press Return to copy, then ⌘V.",
+                            bundle: .module)
                 )
                 featureRow(
                     symbol: "wand.and.stars",
-                    title: "Transform as you type",
-                    detail: "Type json, jwt, b64, or copy a hex colour to convert formats on the fly."
+                    title: String(localized: "Transform as you type", bundle: .module),
+                    detail: String(
+                        localized: "Type json, jwt, b64, or copy a hex colour to convert formats on the fly.",
+                        bundle: .module)
                 )
                 featureRow(
                     symbol: "text.viewfinder",
-                    title: "Screenshots become searchable",
-                    detail: "On-device Apple Vision OCR indexes text inside images. Press ⇧⏎ to copy the text."
+                    title: String(localized: "Screenshots become searchable", bundle: .module),
+                    detail: String(
+                        localized: "On-device Apple Vision OCR indexes text inside images. Press ⇧⏎ to copy the text.",
+                        bundle: .module)
                 )
             }
             .padding(14)
@@ -88,10 +108,13 @@ public struct OnboardingView: View {
                     .foregroundStyle(Theme.brandAccent)
                     .frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Clipboard permission")
+                    Text(String(localized: "Clipboard permission", bundle: .module))
                         .font(.system(size: 12.5, weight: .semibold))
                     Text(
-                        "macOS asks once when Pano reads your clipboard. Choose Always Allow in System Settings so it stays seamless."
+                        String(
+                            localized:
+                                "macOS asks once when Pano reads your clipboard. Choose Always Allow in System Settings so it stays seamless.",
+                            bundle: .module)
                     )
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
@@ -108,7 +131,7 @@ public struct OnboardingView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
-                    Text("Global shortcut", bundle: .module)
+                    Text(String(localized: "Global shortcut", bundle: .module))
                         .font(.system(size: 12.5, weight: .medium))
                     Spacer(minLength: 8)
                     HotKeyRecorderField(display: prefs.hotKeyDisplay) { code, modifiers, display in
@@ -118,8 +141,8 @@ public struct OnboardingView: View {
                         didRecordHotKey = true
                         onHotKeyChanged()
                     }
-                    .frame(width: 130, height: 22)
-                    .accessibilityLabel(Text("Global shortcut", bundle: .module))
+                    .frame(width: 150, height: 22)
+                    .accessibilityLabel(Text(String(localized: "Global shortcut", bundle: .module)))
                     .accessibilityValue(Text(prefs.hotKeyDisplay))
                 }
 
@@ -136,34 +159,59 @@ public struct OnboardingView: View {
                         }
                     )
                 ) {
-                    Text("Launch Pano at login", bundle: .module)
+                    Text(String(localized: "Launch Pano at login", bundle: .module))
                         .font(.system(size: 12.5))
                 }
-                .accessibilityLabel(Text("Launch Pano at login", bundle: .module))
+                .accessibilityLabel(Text(String(localized: "Launch Pano at login", bundle: .module)))
 
                 Toggle(isOn: $loadSampleClips) {
-                    Text("Load 3 sample clips to try JSON, colours, and OCR", bundle: .module)
+                    Text(String(localized: "Load 3 sample clips to try JSON, colours, and OCR", bundle: .module))
                         .font(.system(size: 12.5))
                 }
-                .accessibilityLabel(Text("Load 3 sample clips to try JSON, colours, and OCR", bundle: .module))
+                .accessibilityLabel(
+                    Text(String(localized: "Load 3 sample clips to try JSON, colours, and OCR", bundle: .module))
+                )
 
                 if supportsAutoPaste {
                     Toggle(isOn: $enableAutoPaste) {
-                        Text("Enable automatic paste on Return (uses Accessibility)", bundle: .module)
-                            .font(.system(size: 12.5))
+                        Text(
+                            String(
+                                localized: "Enable automatic paste on Return (uses Accessibility)",
+                                bundle: .module)
+                        )
+                        .font(.system(size: 12.5))
                     }
                     .accessibilityLabel(
-                        Text("Enable automatic paste on Return (uses Accessibility)", bundle: .module)
+                        Text(
+                            String(
+                                localized: "Enable automatic paste on Return (uses Accessibility)",
+                                bundle: .module)
+                        )
+                    )
+                    Toggle(isOn: $checkForUpdates) {
+                        Text(
+                            String(
+                                localized: "Check for updates automatically via GitHub Releases",
+                                bundle: .module)
+                        )
+                        .font(.system(size: 12.5))
+                    }
+                    .accessibilityLabel(
+                        Text(
+                            String(
+                                localized: "Check for updates automatically via GitHub Releases",
+                                bundle: .module)
+                        )
                     )
                 }
             }
             .padding(.top, 14)
 
             Button {
-                onStart(loadSampleClips, supportsAutoPaste && enableAutoPaste)
+                onStart(loadSampleClips, supportsAutoPaste && enableAutoPaste, supportsAutoPaste && checkForUpdates)
             } label: {
                 HStack(spacing: 6) {
-                    Text("Start Using Pano", bundle: .module)
+                    Text(String(localized: "Start Using Pano", bundle: .module))
                     Text(prefs.hotKeyDisplay).opacity(0.75)
                 }
                 .font(.system(size: 13.5, weight: .semibold))
@@ -178,7 +226,7 @@ public struct OnboardingView: View {
             .accessibilityLabel(Text("Start Using Pano", bundle: .module))
             .padding(.top, 16)
 
-            Text(OnboardingState.privacyFooter(isDirectDistribution: isDirectDistribution))
+            Text(Self.footerText(supportsAutoPaste: isDirectDistribution || supportsAutoPaste))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

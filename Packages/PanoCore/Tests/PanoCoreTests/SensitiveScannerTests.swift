@@ -1,4 +1,3 @@
-import PanoStore
 import Testing
 
 @testable import PanoCore

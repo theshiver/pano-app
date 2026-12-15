@@ -10,7 +10,7 @@ final class OnboardingController {
     private let isDirectDistribution: Bool
     private let onHotKeyChanged: () -> Void
     private let onLaunchAtLoginChanged: (Bool) -> Void
-    private let onComplete: (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+    private let onComplete: (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
     private var window: NSWindow?
 
     init(
@@ -20,7 +20,7 @@ final class OnboardingController {
         isDirectDistribution: Bool,
         onHotKeyChanged: @escaping () -> Void,
         onLaunchAtLoginChanged: @escaping (Bool) -> Void,
-        onComplete: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+        onComplete: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
     ) {
         self.prefs = prefs
         self.hotKeyStatus = hotKeyStatus
@@ -66,14 +66,16 @@ final class OnboardingController {
                 hotKeyStatus: hotKeyStatus,
                 supportsAutoPaste: supportsAutoPaste,
                 isDirectDistribution: isDirectDistribution,
+                automaticallyChecksForUpdates: prefs.automaticallyChecksForUpdates,
                 onHotKeyChanged: onHotKeyChanged,
                 onLaunchAtLoginChanged: onLaunchAtLoginChanged
-            ) { [weak self] loadSamples, enableAutoPaste in
+            ) { [weak self] loadSamples, enableAutoPaste, checkForUpdates in
                 guard let self else { return }
                 OnboardingState.complete(
                     prefs: self.prefs,
                     loadSamples: loadSamples,
                     enableAutoPaste: enableAutoPaste,
+                    checkForUpdates: checkForUpdates,
                     onComplete: self.onComplete
                 )
                 self.close()

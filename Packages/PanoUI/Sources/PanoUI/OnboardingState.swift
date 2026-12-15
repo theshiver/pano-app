@@ -14,10 +14,11 @@ public enum OnboardingState {
         prefs: Preferences,
         loadSamples: Bool,
         enableAutoPaste: Bool,
-        onComplete: (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
+        checkForUpdates: Bool = true,
+        onComplete: (_ loadSamples: Bool, _ enableAutoPaste: Bool, _ checkForUpdates: Bool) -> Void
     ) {
         prefs.hasSeenOnboarding = true
-        onComplete(loadSamples, enableAutoPaste)
+        onComplete(loadSamples, enableAutoPaste, checkForUpdates)
     }
 
     /// Footer copy tailored to the build's network behaviour (Mac App Store vs Direct DMG).
