@@ -5,6 +5,7 @@ import SwiftUI
 struct PreviewPane: View {
     @Bindable var model: PanelModel
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var highlighted: (id: Int64, theme: String, result: CodeText.Result)?
     @State private var rich: (id: Int64, text: AttributedString)?
     @State private var markdownRendered: (key: String, text: AttributedString)?
@@ -22,7 +23,7 @@ struct PreviewPane: View {
                 Spacer()
                 Text("No selection")
                     .font(Theme.rowContent)
-                    .foregroundStyle(Theme.secondary(scheme))
+                    .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                     .frame(maxWidth: .infinity)
                 Spacer()
             }
@@ -36,7 +37,7 @@ struct PreviewPane: View {
                     .joined(separator: " · ")
             )
             .font(Theme.rowMeta)
-            .foregroundStyle(Theme.secondary(scheme))
+            .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             .lineLimit(1)
             .truncationMode(.tail)
             Spacer(minLength: 6)
@@ -87,9 +88,14 @@ struct PreviewPane: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 5)
-                        .stroke(active ? Color.clear : Theme.secondary(scheme).opacity(0.35), lineWidth: 1)
+                        .stroke(
+                            active
+                                ? (contrast == .increased ? Color.primary.opacity(0.45) : Color.clear)
+                                : Theme.chipBorder(scheme, contrast: contrast),
+                            lineWidth: contrast == .increased ? 1.25 : 1
+                        )
                 )
-                .foregroundStyle(active ? Color.white : Theme.secondary(scheme))
+                .foregroundStyle(active ? Color.white : Theme.secondary(scheme, contrast: contrast))
         }
         .buttonStyle(.plain)
         .focusable(false)
@@ -155,7 +161,7 @@ struct PreviewPane: View {
                     if preview.cutLines > 0 {
                         Text("… \(preview.cutLines) more lines — the whole clip is copied")
                             .font(Theme.rowMeta)
-                            .foregroundStyle(Theme.secondary(scheme))
+                            .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -248,7 +254,7 @@ struct PreviewPane: View {
                 .foregroundStyle(Theme.brandAccent)
             Text(message)
                 .font(Theme.rowMeta)
-                .foregroundStyle(Theme.secondary(scheme))
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             Spacer(minLength: 4)
             Button("Got it", action: onDismiss)
                 .font(Theme.rowMeta)
@@ -258,7 +264,7 @@ struct PreviewPane: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(.quaternary.opacity(0.45))
+        .background(Theme.subtleFill(scheme, contrast: contrast))
     }
 
     private func wantsHighlight(_ item: ClipListItem) -> Bool {
@@ -271,7 +277,13 @@ struct PreviewPane: View {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Color(hex: hex) ?? .gray)
                     .frame(height: 64)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.separator))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder(
+                                Theme.border(scheme, contrast: contrast),
+                                lineWidth: contrast == .increased ? 1.25 : 0.5
+                            )
+                    )
                     .accessibilityLabel("Colour swatch \(hex)")
             }
             ForEach(formats) { format in
@@ -279,7 +291,9 @@ struct PreviewPane: View {
                     model.pasteText(format.value)
                 } label: {
                     HStack {
-                        Text(format.label).font(Theme.rowMeta).foregroundStyle(Theme.secondary(scheme))
+                        Text(format.label)
+                            .font(Theme.rowMeta)
+                            .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                             .frame(width: 68, alignment: .leading)
                         Text(format.value).font(Theme.previewBody).textSelection(.enabled)
                         Spacer()
@@ -297,7 +311,7 @@ struct PreviewPane: View {
     private func centeredNote(_ text: String) -> some View {
         Text(text)
             .font(Theme.previewBody)
-            .foregroundStyle(Theme.secondary(scheme))
+            .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
     }
@@ -306,12 +320,12 @@ struct PreviewPane: View {
         HStack {
             Text(hint)
                 .font(Theme.chipFont)
-                .foregroundStyle(Theme.secondary(scheme))
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             Spacer()
             if !model.autoPasteActive {
                 Text("then ⌘V in your app")
                     .font(Theme.chipFont)
-                    .foregroundStyle(Theme.secondary(scheme))
+                    .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             }
         }
         .padding(.horizontal, 12)
@@ -348,6 +362,7 @@ private struct ImagePreview: View {
     @State private var image: NSImage?
     @State private var loaded = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         ScrollView {
@@ -378,7 +393,7 @@ private struct ImagePreview: View {
                     Divider()
                     Text(ocr)
                         .font(Theme.rowMeta)
-                        .foregroundStyle(Theme.secondary(scheme))
+                        .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(14)

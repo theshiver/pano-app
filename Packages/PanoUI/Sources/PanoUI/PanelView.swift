@@ -7,6 +7,7 @@ public struct PanelView: View {
     @FocusState private var searchFocused: Bool
     @State private var lastClick: (id: Int64, at: Date)?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     public init(model: PanelModel) {
         _model = State(initialValue: model)
@@ -53,7 +54,10 @@ public struct PanelView: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
         .overlay(
             RoundedRectangle(cornerRadius: Theme.cornerRadius)
-                .strokeBorder(.primary.opacity(scheme == .dark ? 0.14 : 0.10), lineWidth: 0.5)
+                .strokeBorder(
+                    Theme.border(scheme, contrast: contrast),
+                    lineWidth: contrast == .increased ? 1 : 0.5
+                )
         )
         .onModifierKeysChanged(mask: .command) { _, new in
             model.commandHeld = new.contains(.command)
@@ -88,12 +92,19 @@ public struct PanelView: View {
         } label: {
             Text(label)
                 .font(Theme.chipFont)
-                .foregroundStyle(Theme.secondary(scheme))
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(
                     RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.primary.opacity(scheme == .dark ? 0.06 : 0.04))
+                        .fill(Theme.subtleFill(scheme, contrast: contrast))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .strokeBorder(
+                            contrast == .increased ? Theme.chipBorder(scheme, contrast: contrast) : .clear,
+                            lineWidth: 1
+                        )
                 )
         }
         .buttonStyle(.plain)
@@ -113,7 +124,7 @@ public struct PanelView: View {
     private var searchRow: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(Theme.secondary(scheme))
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                 .accessibilityHidden(true)
             TextField("", text: $model.query)
                 .textFieldStyle(.plain)
@@ -171,7 +182,7 @@ public struct PanelView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
-                        .foregroundStyle(Theme.secondary(scheme))
+                        .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
@@ -197,7 +208,8 @@ public struct PanelView: View {
 
     @ViewBuilder private var ghostCompletion: some View {
         if let completion = model.completion {
-            (Text(model.query).foregroundColor(.clear) + Text(completion).foregroundColor(Theme.secondary(scheme)))
+            (Text(model.query).foregroundColor(.clear)
+                + Text(completion).foregroundColor(Theme.secondary(scheme, contrast: contrast)))
                 .font(Theme.searchFont)
                 .lineLimit(1)
                 .allowsHitTesting(false)
@@ -212,6 +224,7 @@ public struct PanelView: View {
                     emptyState
                 }
                 LazyVStack(spacing: 2) {
+                    let verb = model.autoPasteActive ? "Paste" : "Copy"
                     ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                         ClipRow(
                             item: item,
@@ -223,6 +236,16 @@ public struct PanelView: View {
                         .id(item.id)
                         .draggable(ClipDrag(item))
                         .onTapGesture { click(item.id) }
+                        .accessibilityAction { model.copyItem(item.id, plainText: false) }
+                        .accessibilityAction(named: "Select") { model.select(item.id) }
+                        .accessibilityAction(named: verb) { model.copyItem(item.id, plainText: false) }
+                        .accessibilityAction(named: "\(verb) as Plain Text") {
+                            model.copyItem(item.id, plainText: true)
+                        }
+                        .accessibilityAction(named: item.isPinned ? "Unpin" : "Pin") {
+                            model.togglePin(item.id)
+                        }
+                        .accessibilityAction(named: "Delete") { model.deleteItem(item.id) }
                         .contextMenu { rowContextMenu(for: item) }
                         .pointer()
                     }
@@ -261,20 +284,20 @@ public struct PanelView: View {
                 systemName: board != nil ? (board?.icon ?? "pin") : searching ? "magnifyingglass" : "doc.on.clipboard"
             )
             .font(.system(size: 22))
-            .foregroundStyle(Theme.secondary(scheme))
+            .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             Text(board.map { "Nothing on “\($0.name)” yet" } ?? (searching ? "No results" : "No clipboard history yet"))
                 .font(Theme.rowContent)
-                .foregroundStyle(Theme.secondary(scheme))
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             if board != nil {
                 Text(
                     "Drag a clip here, or press ⌘⇧\(model.pinboards.firstIndex { $0.id == board?.id }.map { $0 + 1 } ?? 1)."
                 )
                 .font(Theme.rowMeta)
-                .foregroundStyle(Theme.secondary(scheme))
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             } else if !searching {
                 Text("Copy something and it appears here.")
                     .font(Theme.rowMeta)
-                    .foregroundStyle(Theme.secondary(scheme))
+                    .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             }
         }
         .frame(maxWidth: .infinity)

@@ -2,12 +2,48 @@ import PanoStore
 import SwiftUI
 
 struct PinboardRail: View {
+    struct ColourOption: Identifiable, Equatable, Sendable {
+        let hex: String
+        let name: String
+        var id: String { hex }
+        var accessibilityLabel: String { "Colour \(name)" }
+    }
+
+    struct IconOption: Identifiable, Equatable, Sendable {
+        let symbol: String
+        let name: String
+        var id: String { symbol }
+        var accessibilityLabel: String { "Icon \(name)" }
+    }
+
     let model: PanelModel
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var creating = false
     @State private var dropTarget: Int64?
 
-    static let colours = ["#E6563D", "#2A6DF0", "#D97706", "#16A34A", "#7C3AED", "#0891B2", "#DB2777", "#6E6E73"]
-    static let icons = ["pin", "briefcase", "star", "bolt", "heart", "folder", "tag", "book"]
+    nonisolated static let colours: [ColourOption] = [
+        ColourOption(hex: "#E6563D", name: "Coral"),
+        ColourOption(hex: "#2A6DF0", name: "Blue"),
+        ColourOption(hex: "#D97706", name: "Amber"),
+        ColourOption(hex: "#16A34A", name: "Green"),
+        ColourOption(hex: "#7C3AED", name: "Purple"),
+        ColourOption(hex: "#0891B2", name: "Teal"),
+        ColourOption(hex: "#DB2777", name: "Pink"),
+        ColourOption(hex: "#6E6E73", name: "Slate"),
+    ]
+
+    nonisolated static let icons: [IconOption] = [
+        IconOption(symbol: "pin", name: "Pin"),
+        IconOption(symbol: "briefcase", name: "Briefcase"),
+        IconOption(symbol: "star", name: "Star"),
+        IconOption(symbol: "bolt", name: "Lightning bolt"),
+        IconOption(symbol: "heart", name: "Heart"),
+        IconOption(symbol: "folder", name: "Folder"),
+        IconOption(symbol: "tag", name: "Tag"),
+        IconOption(symbol: "book", name: "Book"),
+    ]
 
     var body: some View {
         VStack(spacing: 8) {
@@ -21,7 +57,10 @@ struct PinboardRail: View {
                 Image(systemName: "plus")
                     .font(.system(size: 12, weight: .medium))
                     .frame(width: 30, height: 30)
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary, lineWidth: 1))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder(Theme.border(scheme, contrast: contrast), lineWidth: 1)
+                    )
                     .contentShape(RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
@@ -57,10 +96,10 @@ struct PinboardRail: View {
                 .padding(2)
                 .overlay(
                     RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(ring, lineWidth: 1.75)
+                        .strokeBorder(ring, lineWidth: Theme.selectionLineWidth(contrast))
                 )
-                .scaleEffect(targeted ? 1.1 : 1)
-                .animation(.easeOut(duration: 0.12), value: targeted)
+                .scaleEffect(!reduceMotion && targeted ? 1.1 : 1)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: targeted)
         }
         .buttonStyle(.plain)
         .focusable(false)
@@ -83,9 +122,11 @@ struct PinboardRail: View {
 private struct NewPinboardForm: View {
     let onCreate: (String, String, String) -> Void
     let onCancel: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var name = ""
-    @State private var colour = PinboardRail.colours[0]
-    @State private var icon = PinboardRail.icons[0]
+    @State private var colour = PinboardRail.colours[0].hex
+    @State private var icon = PinboardRail.icons[0].symbol
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -93,37 +134,55 @@ private struct NewPinboardForm: View {
                 .textFieldStyle(.roundedBorder)
                 .onSubmit(submit)
             HStack(spacing: 6) {
-                ForEach(PinboardRail.colours, id: \.self) { c in
+                ForEach(PinboardRail.colours) { option in
                     Button {
-                        colour = c
+                        colour = option.hex
                     } label: {
                         Circle()
-                            .fill(Color(hex: c) ?? .gray)
+                            .fill(Color(hex: option.hex) ?? .gray)
                             .frame(width: 18, height: 18)
-                            .overlay(Circle().strokeBorder(.primary, lineWidth: colour == c ? 2 : 0))
-                    }
-                    .buttonStyle(.plain)
-                    .pointer()
-                    .accessibilityLabel("Colour \(c)")
-                    .accessibilityAddTraits(colour == c ? [.isSelected] : [])
-                }
-            }
-            HStack(spacing: 6) {
-                ForEach(PinboardRail.icons, id: \.self) { i in
-                    Button {
-                        icon = i
-                    } label: {
-                        Image(systemName: i)
-                            .frame(width: 22, height: 22)
-                            .background(
-                                icon == i ? Theme.accent.opacity(0.2) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 5)
+                            .overlay(
+                                Circle()
+                                    .strokeBorder(
+                                        colour == option.hex
+                                            ? Color.primary
+                                            : (contrast == .increased
+                                                ? Theme.border(scheme, contrast: contrast) : .clear),
+                                        lineWidth: colour == option.hex ? 2 : 1
+                                    )
                             )
                     }
                     .buttonStyle(.plain)
                     .pointer()
-                    .accessibilityLabel("Icon \(i)")
-                    .accessibilityAddTraits(icon == i ? [.isSelected] : [])
+                    .accessibilityLabel(option.accessibilityLabel)
+                    .accessibilityAddTraits(colour == option.hex ? [.isSelected] : [])
+                }
+            }
+            HStack(spacing: 6) {
+                ForEach(PinboardRail.icons) { option in
+                    Button {
+                        icon = option.symbol
+                    } label: {
+                        Image(systemName: option.symbol)
+                            .frame(width: 22, height: 22)
+                            .background(
+                                icon == option.symbol
+                                    ? Theme.selectionFill(scheme, contrast: contrast)
+                                    : Color.clear,
+                                in: RoundedRectangle(cornerRadius: 5)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 5)
+                                    .strokeBorder(
+                                        icon == option.symbol ? Theme.selectionBorder(contrast) : .clear,
+                                        lineWidth: 1
+                                    )
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .pointer()
+                    .accessibilityLabel(option.accessibilityLabel)
+                    .accessibilityAddTraits(icon == option.symbol ? [.isSelected] : [])
                 }
             }
             HStack {
