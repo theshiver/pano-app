@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var panel: PanelController?
     private var model: PanelModel?
     private var hotKey: GlobalHotKey?
+    private let hotKeyStatus = HotKeyStatusModel()
     private var statusItem: NSStatusItem?
     private var onboarding: OnboardingController?
     private var pasteHint: PasteHintController?
@@ -23,8 +24,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DIRECT_DISTRIBUTION
         private var updateService: UpdateService?
         private let supportsAutoPaste = true
+        private let isDirectDistribution = true
     #else
         private let supportsAutoPaste = false
+        private let isDirectDistribution = false
     #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -48,6 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         startRetentionSweepLoop(store: store)
 
+        let deferStartupForOnboarding = OnboardingState.shouldShow(
+            prefs: prefs, force: OnboardingController.isOnboardingForced
+        )
+
         let engine = CaptureEngine(store: store)
         self.engine = engine
         Task { [weak self] in
@@ -60,7 +67,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.model?.reload(refreshChrome: true)
                 }
             }
-            await engine.start()
+            if !deferStartupForOnboarding {
+                await engine.start()
+            }
         }
 
         let panel = PanelController(prefs: prefs)
@@ -126,20 +135,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         Task { @MainActor in RichPreview.prewarm() }
 
-        let onboarding = OnboardingController(prefs: prefs, supportsAutoPaste: supportsAutoPaste) {
-            [weak self] loadSamples, enableAutoPaste in
+        let onboarding = OnboardingController(
+            prefs: prefs,
+            hotKeyStatus: hotKeyStatus,
+            supportsAutoPaste: supportsAutoPaste,
+            isDirectDistribution: isDirectDistribution,
+            onHotKeyChanged: { [weak self] in
+                self?.installHotKey()
+                self?.refreshStatusItem()
+            },
+            onLaunchAtLoginChanged: { SettingsController.setLaunchAtLogin($0) }
+        ) { [weak self] loadSamples, enableAutoPaste in
             #if DIRECT_DISTRIBUTION
                 prefs.autoPaste = enableAutoPaste
+                self?.updateService?.startIfEnabled()
             #endif
-            if loadSamples {
-                Task {
-                    await StarterSeed.seedIfEmpty(store)
+            Task { [weak self] in
+                if loadSamples {
+                    await StarterSeed.seed(store)
                     await MainActor.run { self?.model?.reload(selectTop: true, refreshChrome: true) }
                 }
+                await self?.engine?.start()
             }
         }
         self.onboarding = onboarding
-        onboarding.showIfNeeded()
+        let onboardingShown = onboarding.showIfNeeded()
 
         #if DIRECT_DISTRIBUTION
             let isTrusted = { AutoPasteService.isTrusted }
@@ -155,6 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             prefs: prefs,
             store: store,
             update: currentUpdateModel,
+            hotKeyStatus: hotKeyStatus,
             supportsAutoPaste: supportsAutoPaste,
             isAccessibilityTrusted: isTrusted,
             onOpenAccessibilitySettings: openAccessibility,
@@ -183,7 +204,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
 
         #if DIRECT_DISTRIBUTION
-            updateService.startIfEnabled()
+            if !onboardingShown {
+                updateService.startIfEnabled()
+            }
         #endif
     }
 
@@ -217,9 +240,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func installHotKey() {
         guard let prefs else { return }
-        hotKey = GlobalHotKey(keyCode: prefs.hotKeyCode, modifiers: prefs.hotKeyModifiers) { [weak self] in
+        hotKey = nil
+        let registered = GlobalHotKey(
+            keyCode: prefs.hotKeyCode,
+            modifiers: prefs.hotKeyModifiers,
+            shortcutDisplay: prefs.hotKeyDisplay
+        ) { [weak self] in
             Task { @MainActor in self?.toggle() }
         }
+        hotKey = registered
+        hotKeyStatus.status = registered.status
     }
 
     // MARK: Menu bar
@@ -241,7 +271,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func refreshStatusItem() {
         statusItem?.button?.appearsDisabled = isPaused
-        statusItem?.button?.toolTip = isPaused ? String(localized: "Pano — paused") : "Pano"
+        if !hotKeyStatus.status.isRegistered {
+            statusItem?.button?.toolTip = String(localized: "Pano — shortcut conflict")
+        } else if isPaused {
+            statusItem?.button?.toolTip = String(localized: "Pano — paused")
+        } else {
+            statusItem?.button?.toolTip = "Pano"
+        }
         statusItem?.menu = buildMenu()
     }
 
@@ -255,6 +291,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let eq = Self.menuKeyEquivalent(for: prefs.hotKeyCode)
             open.keyEquivalent = eq
             open.keyEquivalentModifierMask = Self.cocoaModifiers(from: prefs.hotKeyModifiers)
+        }
+
+        if let warningTitle = hotKeyStatus.status.menuWarningTitle {
+            let warning = menu.addItem(
+                withTitle: warningTitle, action: #selector(openHotKeySettings), keyEquivalent: ""
+            )
+            warning.target = self
+            warning.image = NSImage(
+                systemSymbolName: "exclamationmark.triangle.fill",
+                accessibilityDescription: String(localized: "Shortcut conflict")
+            )
         }
 
         let pause = menu.addItem(
@@ -295,6 +342,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             .target = self
         #endif
+
+        menu.addItem(
+            withTitle: String(localized: "Welcome Guide…"), action: #selector(openOnboarding), keyEquivalent: ""
+        )
+        .target = self
 
         menu.addItem(withTitle: String(localized: "Settings…"), action: #selector(openSettings), keyEquivalent: ",")
             .target = self
@@ -356,6 +408,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openSettings() {
         settings?.show()
+    }
+
+    @objc private func openHotKeySettings() {
+        settings?.show(tab: .general)
+    }
+
+    @objc private func openOnboarding() {
+        onboarding?.show()
     }
 
     private func openUpdates() {

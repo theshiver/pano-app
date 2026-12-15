@@ -2,23 +2,36 @@ import AppKit
 import SwiftUI
 
 public struct OnboardingView: View {
-    private let hotKeyDisplay: String
+    @Bindable private var prefs: Preferences
+    private let hotKeyStatus: HotKeyStatusModel
     private let supportsAutoPaste: Bool
+    private let isDirectDistribution: Bool
+    private let onHotKeyChanged: () -> Void
+    private let onLaunchAtLoginChanged: (Bool) -> Void
     private let onStart: (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
 
     @State private var loadSampleClips = true
     @State private var enableAutoPaste = true
+    @State private var didRecordHotKey = false
     @Environment(\.colorScheme) private var scheme
 
     public static let width: CGFloat = 460
 
     public init(
-        hotKeyDisplay: String = "⌘⇧V",
+        prefs: Preferences,
+        hotKeyStatus: HotKeyStatusModel = HotKeyStatusModel(),
         supportsAutoPaste: Bool = false,
+        isDirectDistribution: Bool = false,
+        onHotKeyChanged: @escaping () -> Void = {},
+        onLaunchAtLoginChanged: @escaping (Bool) -> Void = { _ in },
         onStart: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
     ) {
-        self.hotKeyDisplay = hotKeyDisplay
+        self.prefs = prefs
+        self.hotKeyStatus = hotKeyStatus
         self.supportsAutoPaste = supportsAutoPaste
+        self.isDirectDistribution = isDirectDistribution
+        self.onHotKeyChanged = onHotKeyChanged
+        self.onLaunchAtLoginChanged = onLaunchAtLoginChanged
         self.onStart = onStart
     }
 
@@ -43,7 +56,7 @@ public struct OnboardingView: View {
             VStack(spacing: 10) {
                 featureRow(
                     symbol: "keyboard",
-                    title: "Open anywhere with \(hotKeyDisplay)",
+                    title: "Open anywhere with \(prefs.hotKeyDisplay)",
                     detail: supportsAutoPaste
                         ? "Search by word, type:code, or app:xcode. Press Return to paste."
                         : "Search by word, type:code, or app:xcode. Press Return to copy, then ⌘V."
@@ -93,12 +106,55 @@ public struct OnboardingView: View {
             )
             .padding(.top, 14)
 
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle("Load 3 sample clips to try JSON, colours, and OCR", isOn: $loadSampleClips)
-                    .font(.system(size: 12.5))
-                if supportsAutoPaste {
-                    Toggle("Enable automatic paste on Return (uses Accessibility)", isOn: $enableAutoPaste)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Text("Global shortcut", bundle: .module)
+                        .font(.system(size: 12.5, weight: .medium))
+                    Spacer(minLength: 8)
+                    HotKeyRecorderField(display: prefs.hotKeyDisplay) { code, modifiers, display in
+                        prefs.hotKeyCode = code
+                        prefs.hotKeyModifiers = modifiers
+                        prefs.hotKeyDisplay = display
+                        didRecordHotKey = true
+                        onHotKeyChanged()
+                    }
+                    .frame(width: 130, height: 22)
+                    .accessibilityLabel(Text("Global shortcut", bundle: .module))
+                    .accessibilityValue(Text(prefs.hotKeyDisplay))
+                }
+
+                if !hotKeyStatus.status.isRegistered || didRecordHotKey {
+                    hotKeyFeedbackRow
+                }
+
+                Toggle(
+                    isOn: Binding(
+                        get: { prefs.launchAtLogin },
+                        set: { enabled in
+                            prefs.launchAtLogin = enabled
+                            onLaunchAtLoginChanged(enabled)
+                        }
+                    )
+                ) {
+                    Text("Launch Pano at login", bundle: .module)
                         .font(.system(size: 12.5))
+                }
+                .accessibilityLabel(Text("Launch Pano at login", bundle: .module))
+
+                Toggle(isOn: $loadSampleClips) {
+                    Text("Load 3 sample clips to try JSON, colours, and OCR", bundle: .module)
+                        .font(.system(size: 12.5))
+                }
+                .accessibilityLabel(Text("Load 3 sample clips to try JSON, colours, and OCR", bundle: .module))
+
+                if supportsAutoPaste {
+                    Toggle(isOn: $enableAutoPaste) {
+                        Text("Enable automatic paste on Return (uses Accessibility)", bundle: .module)
+                            .font(.system(size: 12.5))
+                    }
+                    .accessibilityLabel(
+                        Text("Enable automatic paste on Return (uses Accessibility)", bundle: .module)
+                    )
                 }
             }
             .padding(.top, 14)
@@ -107,8 +163,8 @@ public struct OnboardingView: View {
                 onStart(loadSampleClips, supportsAutoPaste && enableAutoPaste)
             } label: {
                 HStack(spacing: 6) {
-                    Text("Start Using Pano")
-                    Text(hotKeyDisplay).opacity(0.75)
+                    Text("Start Using Pano", bundle: .module)
+                    Text(prefs.hotKeyDisplay).opacity(0.75)
                 }
                 .font(.system(size: 13.5, weight: .semibold))
                 .frame(maxWidth: .infinity)
@@ -119,16 +175,36 @@ public struct OnboardingView: View {
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
             .pointer()
+            .accessibilityLabel(Text("Start Using Pano", bundle: .module))
             .padding(.top, 16)
 
-            Text("Free and open source (MIT). Zero telemetry, zero network access.")
+            Text(OnboardingState.privacyFooter(isDirectDistribution: isDirectDistribution))
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.top, 10)
         }
         .padding(EdgeInsets(top: 32, leading: 26, bottom: 20, trailing: 26))
         .frame(width: Self.width)
+    }
+
+    private var hotKeyFeedbackRow: some View {
+        let message = hotKeyStatus.status.statusMessage(for: prefs.hotKeyDisplay)
+        let isReady = hotKeyStatus.status.isRegistered
+        return HStack(alignment: .top, spacing: 6) {
+            Image(systemName: isReady ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                .font(.system(size: 11.5))
+                .foregroundStyle(isReady ? Color.green : Color.orange)
+                .padding(.top, 1)
+            Text(message)
+                .font(.system(size: 11.5))
+                .foregroundStyle(isReady ? Color.secondary : Color.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(message))
     }
 
     private func featureRow(symbol: String, title: String, detail: String) -> some View {

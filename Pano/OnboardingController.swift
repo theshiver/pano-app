@@ -5,21 +5,33 @@ import SwiftUI
 @MainActor
 final class OnboardingController {
     private let prefs: Preferences
+    private let hotKeyStatus: HotKeyStatusModel
     private let supportsAutoPaste: Bool
+    private let isDirectDistribution: Bool
+    private let onHotKeyChanged: () -> Void
+    private let onLaunchAtLoginChanged: (Bool) -> Void
     private let onComplete: (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
     private var window: NSWindow?
 
     init(
         prefs: Preferences,
+        hotKeyStatus: HotKeyStatusModel,
         supportsAutoPaste: Bool,
+        isDirectDistribution: Bool,
+        onHotKeyChanged: @escaping () -> Void,
+        onLaunchAtLoginChanged: @escaping (Bool) -> Void,
         onComplete: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
     ) {
         self.prefs = prefs
+        self.hotKeyStatus = hotKeyStatus
         self.supportsAutoPaste = supportsAutoPaste
+        self.isDirectDistribution = isDirectDistribution
+        self.onHotKeyChanged = onHotKeyChanged
+        self.onLaunchAtLoginChanged = onLaunchAtLoginChanged
         self.onComplete = onComplete
     }
 
-    private var forceOnboarding: Bool {
+    static var isOnboardingForced: Bool {
         #if DEBUG
             return ProcessInfo.processInfo.environment["PANO_FORCE_ONBOARDING"] == "1"
         #else
@@ -29,12 +41,9 @@ final class OnboardingController {
 
     @discardableResult
     func showIfNeeded() -> Bool {
-        if forceOnboarding {
-            show()
-            return true
+        guard OnboardingState.shouldShow(prefs: prefs, force: Self.isOnboardingForced) else {
+            return false
         }
-        guard !prefs.hasSeenOnboarding else { return false }
-        prefs.hasSeenOnboarding = true
         show()
         return true
     }
@@ -43,7 +52,7 @@ final class OnboardingController {
         let window =
             self.window
             ?? NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: OnboardingView.width, height: 460),
+                contentRect: NSRect(x: 0, y: 0, width: OnboardingView.width, height: 520),
                 styleMask: [.titled, .closable, .fullSizeContentView],
                 backing: .buffered, defer: false
             )
@@ -53,11 +62,21 @@ final class OnboardingController {
         window.isMovableByWindowBackground = true
         let hosting = NSHostingView(
             rootView: OnboardingView(
-                hotKeyDisplay: prefs.hotKeyDisplay,
-                supportsAutoPaste: supportsAutoPaste
+                prefs: prefs,
+                hotKeyStatus: hotKeyStatus,
+                supportsAutoPaste: supportsAutoPaste,
+                isDirectDistribution: isDirectDistribution,
+                onHotKeyChanged: onHotKeyChanged,
+                onLaunchAtLoginChanged: onLaunchAtLoginChanged
             ) { [weak self] loadSamples, enableAutoPaste in
-                self?.onComplete(loadSamples, enableAutoPaste)
-                self?.close()
+                guard let self else { return }
+                OnboardingState.complete(
+                    prefs: self.prefs,
+                    loadSamples: loadSamples,
+                    enableAutoPaste: enableAutoPaste,
+                    onComplete: self.onComplete
+                )
+                self.close()
             }
         )
         hosting.sizingOptions = [.preferredContentSize, .intrinsicContentSize]

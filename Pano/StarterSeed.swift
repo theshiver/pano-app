@@ -4,49 +4,10 @@ import PanoCore
 import PanoStore
 
 enum StarterSeed {
-    static func seedIfEmpty(_ store: Store) async {
-        let count = (try? await store.count()) ?? 1
-        guard count == 0 else { return }
-
-        let now = Date()
-        var samples: [ClipCapture] = [
-            ClipCapture(
-                kind: .code,
-                content: #"{"service":"pano","localOnly":true,"ocr":true,"transforms":["json","jwt","b64"]}"#,
-                representations: [
-                    .init(
-                        uti: "public.utf8-plain-text",
-                        data: Data(
-                            #"{"service":"pano","localOnly":true,"ocr":true,"transforms":["json","jwt","b64"]}"#.utf8)
-                    )
-                ],
-                sourceBundleId: "com.apple.Terminal",
-                sourceName: "Terminal"
-            ),
-            ClipCapture(
-                kind: .colour,
-                content: "#E6563D",
-                representations: [.init(uti: "public.utf8-plain-text", data: Data("#E6563D".utf8))],
-                sourceBundleId: "com.apple.Safari",
-                sourceName: "Safari"
-            ),
-        ]
-
-        if let png = renderSampleErrorPNG() {
-            samples.append(
-                ClipCapture(
-                    kind: .image,
-                    content: nil,
-                    representations: [.init(uti: "public.png", data: png)],
-                    sourceBundleId: "com.apple.dt.Xcode",
-                    sourceName: "Xcode"
-                )
-            )
-        }
-
-        let ids = (try? await store.insertAll(samples, now: now)) ?? []
-        if let imageId = ids.last, samples.count == 3,
-            let png = samples[2].representations.first?.data,
+    static func seed(_ store: Store) async {
+        let png = renderSampleErrorPNG()
+        let ids = (try? await StarterSamples.seed(into: store, sampleImagePNG: png)) ?? []
+        if let imageId = ids.last, ids.count == 3, let png,
             let text = await OCRService.recognizeText(in: png)
         {
             try? await store.setOCRText(text, id: imageId)

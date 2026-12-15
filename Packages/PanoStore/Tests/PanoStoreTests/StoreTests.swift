@@ -277,3 +277,29 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     let contents = Set(try await store.recent().compactMap(\.content))
     #expect(contents == ["old", "pinned recent"])
 }
+
+@Test func starterSamplesSeedAfterPriorCopyWithoutDuplicating() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    // Simulate a clipboard copy arriving before onboarding finishes.
+    try await store.insert(text("copied before onboarding"))
+    #expect(try await store.count() == 1)
+
+    let samplePNG = Data("starter-error-png".utf8)
+    let firstIDs = try await StarterSamples.seed(into: store, sampleImagePNG: samplePNG)
+    #expect(firstIDs.count == 3)
+    #expect(try await store.count() == 4)
+
+    let rows = try await store.recent()
+    let kinds = Set(rows.map(\.kind))
+    #expect(kinds.contains(.code))
+    #expect(kinds.contains(.colour))
+    #expect(kinds.contains(.image))
+    #expect(rows.contains(where: { $0.content == "copied before onboarding" }))
+
+    // Re-seeding (e.g. reopening Welcome Guide) must deduplicate instead of inserting copies.
+    let secondIDs = try await StarterSamples.seed(into: store, sampleImagePNG: samplePNG)
+    #expect(secondIDs == firstIDs)
+    #expect(try await store.count() == 4)
+}

@@ -6,6 +6,7 @@ public struct SettingsView: View {
     @Bindable private var prefs: Preferences
     private let exclusion: ExclusionModel
     private let navigation: SettingsNavigation
+    private let hotKeyStatus: HotKeyStatusModel
     private let update: UpdateModel?
     private let supportsAutoPaste: Bool
     private let isAccessibilityTrusted: () -> Bool
@@ -27,11 +28,13 @@ public struct SettingsView: View {
     @State private var hoveredTab: SettingsTab?
     @State private var capturePaused = false
     @State private var accessibilityGranted = false
+    @State private var didRecordHotKey = false
 
     public init(
         prefs: Preferences,
         exclusion: ExclusionModel,
         navigation: SettingsNavigation = SettingsNavigation(),
+        hotKeyStatus: HotKeyStatusModel = HotKeyStatusModel(),
         update: UpdateModel? = nil,
         supportsAutoPaste: Bool = false,
         isAccessibilityTrusted: @escaping () -> Bool = { false },
@@ -53,6 +56,7 @@ public struct SettingsView: View {
         self.prefs = prefs
         self.exclusion = exclusion
         self.navigation = navigation
+        self.hotKeyStatus = hotKeyStatus
         self.update = update
         self.supportsAutoPaste = supportsAutoPaste
         self.isAccessibilityTrusted = isAccessibilityTrusted
@@ -155,9 +159,28 @@ public struct SettingsView: View {
                         prefs.hotKeyCode = code
                         prefs.hotKeyModifiers = modifiers
                         prefs.hotKeyDisplay = display
+                        didRecordHotKey = true
                         onHotKeyChanged()
                     }
                     .frame(width: 130, height: 22)
+                    .accessibilityLabel(Text("Global shortcut", bundle: .module))
+                    .accessibilityValue(Text(prefs.hotKeyDisplay))
+                }
+                if !hotKeyStatus.status.isRegistered || didRecordHotKey {
+                    let message = hotKeyStatus.status.statusMessage(for: prefs.hotKeyDisplay)
+                    let isReady = hotKeyStatus.status.isRegistered
+                    HStack(alignment: .top, spacing: 6) {
+                        Image(systemName: isReady ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(isReady ? Color.green : Color.orange)
+                            .padding(.top, 1)
+                        Text(message)
+                            .font(.system(size: 11))
+                            .foregroundStyle(isReady ? Color.secondary : Color.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(Text(message))
                 }
                 Picker("Appears", selection: $prefs.panelPosition) {
                     Text("Near the cursor").tag(PanelPosition.nearCursor)

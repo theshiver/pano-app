@@ -25,6 +25,7 @@ final class SettingsController {
     private let isCapturePaused: () -> Bool
     private let onToggleCapturePaused: (Bool) -> Void
     private let update: UpdateModel?
+    private let hotKeyStatus: HotKeyStatusModel
     private let navigation = SettingsNavigation()
     private var window: NSWindow?
     private var exclusion: ExclusionModel?
@@ -33,6 +34,7 @@ final class SettingsController {
         prefs: Preferences,
         store: Store,
         update: UpdateModel? = nil,
+        hotKeyStatus: HotKeyStatusModel = HotKeyStatusModel(),
         supportsAutoPaste: Bool,
         isAccessibilityTrusted: @escaping () -> Bool,
         onOpenAccessibilitySettings: @escaping () -> Void,
@@ -69,6 +71,7 @@ final class SettingsController {
         self.isCapturePaused = isCapturePaused
         self.onToggleCapturePaused = onToggleCapturePaused
         self.update = update
+        self.hotKeyStatus = hotKeyStatus
     }
 
     func show(tab: SettingsTab? = nil) {
@@ -99,6 +102,7 @@ final class SettingsController {
                 prefs: prefs,
                 exclusion: exclusion,
                 navigation: navigation,
+                hotKeyStatus: hotKeyStatus,
                 update: update,
                 supportsAutoPaste: supportsAutoPaste,
                 isAccessibilityTrusted: isAccessibilityTrusted,
@@ -174,7 +178,7 @@ final class SettingsController {
         }
     }
 
-    private static func setLaunchAtLogin(_ enabled: Bool) {
+    static func setLaunchAtLogin(_ enabled: Bool) {
         do {
             if enabled {
                 try SMAppService.mainApp.register()

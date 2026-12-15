@@ -1,5 +1,6 @@
 import Carbon.HIToolbox
 import Foundation
+import PanoUI
 
 /// Registers a system-wide hotkey with Carbon's `RegisterEventHotKey`, which works inside the App
 /// Sandbox and raises no permission prompt — unlike Input Monitoring (docs/04-permissions.md).
@@ -17,9 +18,12 @@ final class GlobalHotKey {
     private var handler: EventHandlerRef?
     private let box: Box
 
+    let status: HotKeyRegistrationStatus
+
     init(
         keyCode: UInt32 = UInt32(kVK_ANSI_V),
         modifiers: UInt32 = UInt32(cmdKey | shiftKey),
+        shortcutDisplay: String = "⌘⇧V",
         action: @escaping @Sendable () -> Void
     ) {
         box = Box(action)
@@ -30,7 +34,7 @@ final class GlobalHotKey {
         )
 
         let userData = Unmanaged.passUnretained(box).toOpaque()
-        InstallEventHandler(
+        let handlerStatus = InstallEventHandler(
             GetApplicationEventTarget(),
             { _, event, userData in
                 guard let userData, let event else { return noErr }
@@ -46,7 +50,23 @@ final class GlobalHotKey {
             },
             1, &eventType, userData, &handler
         )
-        RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &ref)
+
+        let hotKeyStatus: OSStatus
+        if handlerStatus == noErr {
+            hotKeyStatus = RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &ref)
+            if hotKeyStatus != noErr, let handler {
+                RemoveEventHandler(handler)
+                self.handler = nil
+            }
+        } else {
+            hotKeyStatus = noErr
+        }
+
+        status = HotKeyRegistrationStatus.from(
+            handlerStatus: Int32(handlerStatus),
+            hotKeyStatus: Int32(hotKeyStatus),
+            shortcut: shortcutDisplay
+        )
     }
 
     deinit {

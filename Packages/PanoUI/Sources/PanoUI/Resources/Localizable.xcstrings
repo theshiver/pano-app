@@ -1,0 +1,230 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "%@ is already used by another app. Click to choose a different shortcut." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is already used by another app. Click to choose a different shortcut."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ başka bir uygulama tarafından kullanılıyor. Farklı bir kısayol seçmek için tıklayın."
+          }
+        }
+      }
+    },
+    "%@ is ready." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is ready."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hazır."
+          }
+        }
+      }
+    },
+    "Could not register %@ (error %@). Click to choose another shortcut." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not register %@ (error %@). Click to choose another shortcut."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kaydedilemedi (hata %@). Başka bir kısayol seçmek için tıklayın."
+          }
+        }
+      }
+    },
+    "Enable automatic paste on Return (uses Accessibility)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enable automatic paste on Return (uses Accessibility)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter tuşuyla otomatik yapıştırmayı aç (Erişilebilirlik gerekir)"
+          }
+        }
+      }
+    },
+    "Free and open source (MIT). Clipboard data stays on this Mac; only optional update checks contact GitHub." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free and open source (MIT). Clipboard data stays on this Mac; only optional update checks contact GitHub."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ücretsiz ve açık kaynak (MIT). Pano verileri bu Mac'te kalır; yalnızca isteğe bağlı güncelleme denetimleri GitHub'a bağlanır."
+          }
+        }
+      }
+    },
+    "Free and open source (MIT). Zero telemetry, zero network access." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free and open source (MIT). Zero telemetry, zero network access."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ücretsiz ve açık kaynak (MIT). Sıfır telemetri, sıfır ağ erişimi."
+          }
+        }
+      }
+    },
+    "Global shortcut" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Global shortcut"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genel kısayol"
+          }
+        }
+      }
+    },
+    "Launch Pano at login" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Launch Pano at login"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oturum açıldığında Pano'yu başlat"
+          }
+        }
+      }
+    },
+    "Load 3 sample clips to try JSON, colours, and OCR" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Load 3 sample clips to try JSON, colours, and OCR"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "JSON, renk ve OCR denemek için 3 örnek kayıt yükle"
+          }
+        }
+      }
+    },
+    "Press keys…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Press keys…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tuşlara basın…"
+          }
+        }
+      }
+    },
+    "Record global shortcut" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record global shortcut"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Genel kısayol kaydet"
+          }
+        }
+      }
+    },
+    "Shortcut %@ is in use — Change…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shortcut %@ is in use — Change…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kısayolu kullanımda — Değiştir…"
+          }
+        }
+      }
+    },
+    "Shortcut unavailable — Change…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shortcut unavailable — Change…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kısayol kullanılamıyor — Değiştir…"
+          }
+        }
+      }
+    },
+    "Start Using Pano" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start Using Pano"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano'yu Kullanmaya Başla"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
