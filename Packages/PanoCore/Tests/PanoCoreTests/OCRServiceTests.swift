@@ -12,18 +12,31 @@ import Testing
 )
 func recognisesRenderedText() async throws {
     let png = renderPNG("PANO OCR 2026")
-    let text = await OCRService.recognizeText(in: png)
-    #expect(text != nil)
-    #expect(text?.uppercased().contains("PANO") == true)
+    let result = await OCRService.recognizeText(in: png)
+    if case .text(let text) = result {
+        #expect(text.uppercased().contains("PANO"))
+    } else {
+        Issue.record("Expected .text result, got \(result)")
+    }
 }
 
 @Test(
-    "returns nil for image without text",
+    "returns empty for image without text",
     .enabled(if: ProcessInfo.processInfo.environment["PANO_OCR"] != nil)
 )
-func returnsNilForImageWithoutText() async throws {
+func returnsEmptyForImageWithoutText() async throws {
     let blank = renderPNG("")
-    #expect(await OCRService.recognizeText(in: blank) == nil)
+    #expect(await OCRService.recognizeText(in: blank) == .empty)
+}
+
+@Test("returns failed for empty image data")
+func returnsFailedForEmptyData() async {
+    #expect(await OCRService.recognizeText(in: Data()) == .failed)
+}
+
+@Test("returns failed for invalid image data")
+func returnsFailedForInvalidImageData() async {
+    #expect(await OCRService.recognizeText(in: Data("not-an-image".utf8)) == .failed)
 }
 
 private func renderPNG(_ string: String) -> Data {

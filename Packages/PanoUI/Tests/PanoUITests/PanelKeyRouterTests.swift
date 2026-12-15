@@ -85,7 +85,7 @@ private func textClip(_ content: String, bundleId: String? = nil, appName: Strin
     let designId = try await store.createPinboard(name: "Design", colour: "#E6563D", icon: "star")
 
     model.activate()
-    try await Task.sleep(for: .milliseconds(60))
+    await model.waitForReload()
 
     let router = PanelKeyRouter()
     let rightBracket = PanelKeyRouter.KeyInput(
@@ -132,7 +132,7 @@ private func textClip(_ content: String, bundleId: String? = nil, appName: Strin
 
     try await store.insert(textClip("hello world", bundleId: "com.apple.Safari", appName: "Safari"))
     model.activate()
-    try await Task.sleep(for: .milliseconds(60))
+    await model.waitForReload()
 
     let router = PanelKeyRouter()
     let escape = PanelKeyRouter.KeyInput(keyCode: UInt16(kVK_Escape))
@@ -175,13 +175,14 @@ private func textClip(_ content: String, bundleId: String? = nil, appName: Strin
 
     try await store.insert(textClip("#2A6DF0"))
     model.activate()
-    try await Task.sleep(for: .milliseconds(60))
+    await model.waitForReload()
 
     let router = PanelKeyRouter()
     let cmdT = PanelKeyRouter.KeyInput(
         keyCode: UInt16(kVK_ANSI_T), modifiers: .command, charactersIgnoringModifiers: "t"
     )
     #expect(router.handle(cmdT, model: model))
+    await model.waitForTransforms()
     #expect(model.activeTransformId == "colour")
     #expect(model.colourFormats.count == 5)
     #expect(model.selectedColourFormatIndex == 0)
@@ -228,7 +229,7 @@ private func textClip(_ content: String, bundleId: String? = nil, appName: Strin
 
     let boardId = try await store.createPinboard(name: "Temp", colour: "#2A6DF0", icon: "pin")
     model.activate()
-    try await Task.sleep(for: .milliseconds(60))
+    await model.waitForReload()
 
     let router = PanelKeyRouter()
     let cmdN = PanelKeyRouter.KeyInput(
@@ -297,7 +298,7 @@ private func textClip(_ content: String, bundleId: String? = nil, appName: Strin
     )
 
     model.activate()
-    try await Task.sleep(for: .milliseconds(60))
+    await model.waitForReload()
 
     let router = PanelKeyRouter()
 
@@ -317,6 +318,7 @@ private func textClip(_ content: String, bundleId: String? = nil, appName: Strin
 
     // Command-T cycles available transforms on the JSON clip and returns to nil.
     model.select(jsonId)
+    await model.waitForTransforms()
     let cmdT = PanelKeyRouter.KeyInput(
         keyCode: UInt16(kVK_ANSI_T), modifiers: .command, charactersIgnoringModifiers: "t"
     )
@@ -331,6 +333,7 @@ private func textClip(_ content: String, bundleId: String? = nil, appName: Strin
 
     // Command-Shift-H toggles syntax highlighting on code clips only.
     model.select(codeId)
+    await model.waitForTransforms()
     let cmdShiftH = PanelKeyRouter.KeyInput(
         keyCode: UInt16(kVK_ANSI_H), modifiers: [.command, .shift], charactersIgnoringModifiers: "h"
     )
@@ -358,6 +361,48 @@ private func textClip(_ content: String, bundleId: String? = nil, appName: Strin
 }
 
 @MainActor
+@Test func commandRTogglesRevealForMaskedClipsOnly() async throws {
+    let (model, store, _, folder, suite) = try makeTestContext()
+    defer {
+        try? FileManager.default.removeItem(at: folder)
+        UserDefaults.standard.removePersistentDomain(forName: suite)
+    }
+
+    let now = Date()
+    let plainId = try await store.insert(textClip("hello"), now: now)
+    let maskedId = try await store.insert(
+        ClipCapture(
+            kind: .text,
+            content: "sk-live-secret-token",
+            representations: [.init(uti: "public.utf8-plain-text", data: Data("sk-live-secret-token".utf8))],
+            isMasked: true,
+            sensitivity: .secret
+        ),
+        now: now.addingTimeInterval(10)
+    )
+
+    model.activate()
+    await model.waitForReload()
+
+    let router = PanelKeyRouter()
+    let cmdR = PanelKeyRouter.KeyInput(
+        keyCode: UInt16(kVK_ANSI_R), modifiers: .command, charactersIgnoringModifiers: "r"
+    )
+
+    model.select(maskedId)
+    await model.waitForTransforms()
+    #expect(!model.isRevealed(maskedId))
+    #expect(router.handle(cmdR, model: model))
+    #expect(model.isRevealed(maskedId))
+    #expect(router.handle(cmdR, model: model))
+    #expect(!model.isRevealed(maskedId))
+
+    model.select(plainId)
+    await model.waitForTransforms()
+    #expect(!router.handle(cmdR, model: model))
+}
+
+@MainActor
 @Test func footerHintsLocalizeInEnglishAndTurkish() async throws {
     let (model, store, _, folder, suite) = try makeTestContext()
     defer {
@@ -365,21 +410,27 @@ private func textClip(_ content: String, bundleId: String? = nil, appName: Strin
         UserDefaults.standard.removePersistentDomain(forName: suite)
     }
 
+    let english =
+        Bundle.module.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)) ?? .main
+    let turkish =
+        Bundle.module.path(forResource: "tr", ofType: "lproj").flatMap(Bundle.init(path:)) ?? .main
+
     try await store.insert(textClip("#2A6DF0"))
     model.activate()
-    try await Task.sleep(for: .milliseconds(60))
+    await model.waitForReload()
 
     model.toggleTransform("colour")
-    let enColour = PreviewPane.footerHint(for: model, language: "en")
-    let trColour = PreviewPane.footerHint(for: model, language: "tr")
+    await model.waitForTransforms()
+    let enColour = PreviewPane.footerHint(for: model, bundle: english)
+    let trColour = PreviewPane.footerHint(for: model, bundle: turkish)
     #expect(enColour.contains("⌥1–5"))
     #expect(trColour.contains("⌥1–5"))
     #expect(enColour != trColour)
 
     model.activeTransformId = nil
     model.query = "test"
-    let enFiltered = PreviewPane.footerHint(for: model, language: "en")
-    let trFiltered = PreviewPane.footerHint(for: model, language: "tr")
+    let enFiltered = PreviewPane.footerHint(for: model, bundle: english)
+    let trFiltered = PreviewPane.footerHint(for: model, bundle: turkish)
     #expect(enFiltered.contains("Esc clear"))
     #expect(trFiltered.contains("Esc temizle"))
 }

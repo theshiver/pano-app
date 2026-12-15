@@ -1,9 +1,10 @@
-import AppKit
 import PanoStore
 import SwiftUI
 
 struct AppRail: View {
     let model: PanelModel
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     private var apps: [SourceApp] { model.apps }
     private var selectedAppId: String? { model.selectedAppId }
     private var allSelected: Bool { selectedAppId == nil && model.selectedPinboardId == nil }
@@ -22,8 +23,11 @@ struct AppRail: View {
                         .accessibilityHidden(true)
                 }
                 railButton(
-                    label: PanoUIL10n.string("rail.all_apps"),
-                    hint: PanoUIL10n.string("rail.all_apps.hint"),
+                    label: String(localized: "All apps", bundle: .module),
+                    hint: String(
+                        localized: "Show clips from all apps. Cycle filters with Command-[ and Command-].",
+                        bundle: .module
+                    ),
                     isSelected: allSelected
                 ) {
                     model.clearRailFilter()
@@ -31,13 +35,23 @@ struct AppRail: View {
                     Image(systemName: "square.grid.2x2")
                         .font(.system(size: 14, weight: .medium))
                         .frame(width: 30, height: 30)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                        .background(Theme.subtleFill(scheme, contrast: contrast), in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 8)
+                                .strokeBorder(
+                                    contrast == .increased ? Theme.border(scheme, contrast: contrast) : .clear,
+                                    lineWidth: 1
+                                )
+                        )
                 }
                 ForEach(apps) { app in
                     let name = app.name ?? app.bundleId
                     railButton(
                         label: name,
-                        hint: PanoUIL10n.format("rail.app.hint", name),
+                        hint: String(
+                            localized: "Filter clips from \(name). Cycle filters with Command-[ and Command-].",
+                            bundle: .module
+                        ),
                         isSelected: selectedAppId == app.id
                     ) {
                         select(app.id)
@@ -63,9 +77,9 @@ struct AppRail: View {
                 .padding(2)
                 .overlay(
                     RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(isSelected ? Theme.accent : .clear, lineWidth: 1.75)
+                        .strokeBorder(isSelected ? Theme.accent : .clear, lineWidth: Theme.selectionLineWidth(contrast))
                 )
-                .opacity(isSelected || allSelected ? 1 : 0.72)
+                .opacity(isSelected || allSelected ? 1 : (contrast == .increased ? 0.9 : 0.72))
         }
         .buttonStyle(.plain)
         .focusable(false)

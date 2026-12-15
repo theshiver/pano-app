@@ -1,5 +1,4 @@
 import AppKit
-import PanoCore
 import PanoUI
 import SwiftUI
 
@@ -64,6 +63,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 
     func hide(animated: Bool = true) {
+        model?.deactivate()
         removeMonitors()
         model?.commandHeld = false
         guard panel.isVisible, !isHiding else { return }

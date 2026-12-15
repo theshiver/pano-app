@@ -3,10 +3,19 @@ import PanoTransforms
 import SwiftUI
 
 struct PreviewPane: View {
+    private enum RichLoadState {
+        case loading
+        case loaded(AttributedString)
+        case failed
+    }
+
     @Bindable var model: PanelModel
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var highlighted: (id: Int64, theme: String, result: CodeText.Result)?
-    @State private var rich: (id: Int64, text: AttributedString)?
+    @State private var resolvedThemeColors: (theme: String, colors: CodeText.ThemeColors)?
+    @State private var richState: (id: Int64, state: RichLoadState)?
     @State private var markdownRendered: (key: String, text: AttributedString)?
 
     var body: some View {
@@ -20,9 +29,9 @@ struct PreviewPane: View {
                 footer
             } else {
                 Spacer()
-                Text("No selection")
+                Text(String(localized: "No selection", bundle: .module))
                     .font(Theme.rowContent)
-                    .foregroundStyle(Theme.secondary(scheme))
+                    .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                     .frame(maxWidth: .infinity)
                 Spacer()
             }
@@ -32,51 +41,77 @@ struct PreviewPane: View {
     private func header(_ item: ClipListItem) -> some View {
         HStack(spacing: 6) {
             Text(
-                [item.sourceName ?? item.sourceBundleId ?? "Unknown", ClipRow.age(item.lastSeenAt), kindLabel(item)]
-                    .joined(separator: " · ")
+                [
+                    item.sourceName ?? item.sourceBundleId ?? String(localized: "Unknown", bundle: .module),
+                    ClipRow.age(item.lastSeenAt),
+                    kindLabel(item),
+                ]
+                .joined(separator: " · ")
             )
             .font(Theme.rowMeta)
-            .foregroundStyle(Theme.secondary(scheme))
+            .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             .lineLimit(1)
             .truncationMode(.tail)
             Spacer(minLength: 6)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 5) {
-                    if item.kind == .code {
-                        chip(
-                            PanoUIL10n.string("preview.chip.highlight"),
-                            active: model.highlightCode,
-                            label: PanoUIL10n.string("preview.chip.highlight.label"),
-                            hint: PanoUIL10n.string("preview.chip.highlight.hint"),
-                            shortcut: model.commandHeld ? "⌘⇧H" : nil
-                        ) {
-                            model.toggleHighlight()
+                    if !model.isContentHidden(for: item) {
+                        if item.isMasked {
+                            chip(
+                                MaskedCopy.hideTitle(),
+                                active: false,
+                                label: MaskedCopy.hideAccessibilityLabel(for: item.sensitivity),
+                                hint: nil,
+                                shortcut: model.commandHeld ? "⌘R" : nil
+                            ) {
+                                model.hideRevealed()
+                            }
                         }
-                    }
-                    if model.hasImage(item) {
-                        chip(
-                            PanoUIL10n.string("preview.chip.ocr"),
-                            active: model.ocrEnabled,
-                            label: PanoUIL10n.string("preview.chip.ocr.label"),
-                            hint: PanoUIL10n.string("preview.chip.ocr.hint"),
-                            shortcut: model.commandHeld ? "⌘⇧O" : nil
-                        ) {
-                            model.toggleOCR()
+                        if item.kind == .code {
+                            chip(
+                                String(localized: "Highlight", bundle: .module),
+                                active: model.highlightCode,
+                                label: String(localized: "Syntax highlighting", bundle: .module),
+                                hint: String(
+                                    localized: "Toggle syntax highlighting. Shortcut: Command-Shift-H.",
+                                    bundle: .module
+                                ),
+                                shortcut: model.commandHeld ? "⌘⇧H" : nil
+                            ) {
+                                model.toggleHighlight()
+                            }
                         }
-                    }
-                    ForEach(Array(model.availableTransforms.enumerated()), id: \.element.id) { index, transform in
-                        let isActive = model.activeTransformId == transform.id
-                        let showCycleShortcut =
-                            model.commandHeld
-                            && (isActive || (model.activeTransformId == nil && index == 0))
-                        chip(
-                            transform.title,
-                            active: isActive,
-                            label: PanoUIL10n.format("preview.chip.transform.label", transform.title),
-                            hint: PanoUIL10n.string("preview.chip.transform.hint"),
-                            shortcut: showCycleShortcut ? "⌘T" : nil
-                        ) {
-                            model.toggleTransform(transform.id)
+                        if model.hasImage(item) {
+                            chip(
+                                "OCR",
+                                active: model.ocrEnabled,
+                                label: String(localized: "Read text in images", bundle: .module),
+                                hint: String(
+                                    localized: "Toggle text recognition in images. Shortcut: Command-Shift-O.",
+                                    bundle: .module
+                                ),
+                                shortcut: model.commandHeld ? "⌘⇧O" : nil
+                            ) {
+                                model.toggleOCR()
+                            }
+                        }
+                        ForEach(Array(model.availableTransforms.enumerated()), id: \.element.id) { index, transform in
+                            let isActive = model.activeTransformId == transform.id
+                            let showCycleShortcut =
+                                model.commandHeld
+                                && (isActive || (model.activeTransformId == nil && index == 0))
+                            chip(
+                                transform.title,
+                                active: isActive,
+                                label: String(localized: "\(transform.title) transform", bundle: .module),
+                                hint: String(
+                                    localized: "Cycle preview transforms with Command-T.",
+                                    bundle: .module
+                                ),
+                                shortcut: showCycleShortcut ? "⌘T" : nil
+                            ) {
+                                model.toggleTransform(transform.id)
+                            }
                         }
                     }
                 }
@@ -91,13 +126,14 @@ struct PreviewPane: View {
 
     private func kindLabel(_ item: ClipListItem) -> String {
         if item.kind == .code, model.highlightCode, let language = PreviewCache.shared.language(for: item) {
-            return "code · \(language.rawValue)"
+            return String(localized: "code · \(language.rawValue)", bundle: .module)
         }
-        return item.kind == .richtext ? "rich text" : item.kind.rawValue
+        return ClipRow.kindDisplayName(item.kind)
     }
 
     private func chip(
-        _ title: String, active: Bool, label: String, hint: String, shortcut: String?, action: @escaping () -> Void
+        _ title: String, active: Bool, label: String, hint: String?, shortcut: String?,
+        action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
@@ -118,21 +154,26 @@ struct PreviewPane: View {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 5)
-                    .stroke(active ? Color.clear : Theme.secondary(scheme).opacity(0.35), lineWidth: 1)
+                    .stroke(
+                        active
+                            ? (contrast == .increased ? Color.primary.opacity(0.45) : Color.clear)
+                            : Theme.chipBorder(scheme, contrast: contrast),
+                        lineWidth: contrast == .increased ? 1.25 : 1
+                    )
             )
-            .foregroundStyle(active ? Color.white : Theme.secondary(scheme))
+            .foregroundStyle(active ? Color.white : Theme.secondary(scheme, contrast: contrast))
         }
         .buttonStyle(.plain)
         .focusable(false)
         .pointer()
         .accessibilityLabel(label)
-        .accessibilityHint(hint)
+        .accessibilityHint(hint ?? "")
         .accessibilityAddTraits(active ? [.isSelected] : [])
     }
 
     @ViewBuilder private func body(for item: ClipListItem) -> some View {
-        if item.isMasked {
-            centeredNote("Not stored — this looked like a secret.")
+        if model.isContentHidden(for: item) {
+            maskedCard(for: item)
         } else if item.kind == .image || item.kind == .file {
             ImagePreview(item: item, model: model)
         } else if let output = model.transformOutput, !output.formats.isEmpty {
@@ -144,14 +185,20 @@ struct PreviewPane: View {
                 cachedCode
                 ?? (wantsCode && highlighted?.id == item.id && highlighted?.theme == model.syntaxTheme
                     ? highlighted?.result : nil)
+            let themeColors: CodeText.ThemeColors? =
+                wantsCode
+                ? (PreviewCache.shared.themeColors(for: model.syntaxTheme)
+                    ?? (resolvedThemeColors?.theme == model.syntaxTheme ? resolvedThemeColors?.colors : nil))
+                : nil
+            let codeBackground: Color = code?.background ?? themeColors?.background ?? .clear
+            let metaForeground: Color =
+                (code?.foreground ?? themeColors?.foreground)?.opacity(0.7)
+                ?? Theme.secondary(scheme, contrast: contrast)
 
             let cachedRich =
                 (item.kind == .richtext && model.activeTransform == nil)
                 ? PreviewCache.shared.rich(for: item.id) : nil
-            let resolvedRich =
-                cachedRich
-                ?? (item.kind == .richtext && model.activeTransform == nil && rich?.id == item.id
-                    ? rich?.text : nil)
+            let resolvedRichState = self.resolvedRichState(for: item.id, cached: cachedRich)
 
             let mdKey = "\(item.id)-\(model.activeTransformId ?? "")"
             let cachedMarkdown = (model.transformOutput?.html != nil) ? PreviewCache.shared.markdown(for: item.id) : nil
@@ -171,37 +218,64 @@ struct PreviewPane: View {
                                 Text(preview.text).font(Theme.previewBody)
                             }
                         } else if item.kind == .richtext, model.activeTransform == nil {
-                            if let resolvedRich {
-                                Text(resolvedRich)
-                            } else {
+                            switch resolvedRichState {
+                            case .loaded(let attributed):
+                                Text(attributed)
+                            case .failed:
+                                Text(preview.text)
+                                    .font(Theme.previewBody)
+                            case .loading:
                                 ProgressView()
                                     .controlSize(.small)
                                     .frame(maxWidth: .infinity, minHeight: 80, alignment: .center)
+                                    .accessibilityLabel(String(localized: "Loading rich text preview", bundle: .module))
                             }
                         } else {
                             Text(preview.text)
                                 .font(Theme.previewBody)
+                                .foregroundStyle(themeColors?.foreground ?? Color.primary)
                         }
                     }
                     .textSelection(.enabled)
                     if preview.cutLines > 0 {
-                        Text("… \(preview.cutLines) more lines — the whole clip is copied")
-                            .font(Theme.rowMeta)
-                            .foregroundStyle(Theme.secondary(scheme))
+                        Text(
+                            String(
+                                localized: "… \(preview.cutLines) more lines — the whole clip is copied",
+                                bundle: .module)
+                        )
+                        .font(Theme.rowMeta)
+                        .foregroundStyle(metaForeground)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
             }
-            .background(code?.background ?? .clear)
+            .background(codeBackground)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: code != nil)
             .id(model.activeTransformId ?? "raw")
+            .task(id: "theme-\(model.syntaxTheme)-\(wantsCode)") {
+                guard wantsCode else { return }
+                let theme = model.syntaxTheme
+                if let cached = PreviewCache.shared.themeColors(for: theme) {
+                    resolvedThemeColors = (theme, cached)
+                    return
+                }
+                if let colors = await CodeText.shared.themeColors(for: theme), !Task.isCancelled {
+                    PreviewCache.shared.setThemeColors(colors, for: theme)
+                    resolvedThemeColors = (theme, colors)
+                }
+            }
             .task(id: "rich-\(item.id)") {
                 guard item.kind == .richtext, PreviewCache.shared.rich(for: item.id) == nil else { return }
-                let payload = await model.payload(for: item.id)
+                richState = (item.id, .loading)
+                let payload = await model.payload(for: item.id, utis: RichPreview.utis)
                 guard !Task.isCancelled else { return }
-                if let text = RichPreview.attributed(payload: payload), !Task.isCancelled {
+                if let text = RichPreview.attributed(payload: payload) {
+                    guard !Task.isCancelled else { return }
                     PreviewCache.shared.setRich(text, for: item.id)
-                    rich = (item.id, text)
+                    richState = (item.id, .loaded(text))
+                } else if !Task.isCancelled {
+                    richState = (item.id, .failed)
                 }
             }
             .task(id: "md-\(mdKey)") {
@@ -235,8 +309,9 @@ struct PreviewPane: View {
                 guard !Task.isCancelled else { return }
                 for neighbor in model.neighborItems(around: item.id) {
                     guard !Task.isCancelled else { return }
+                    guard !neighbor.isMasked else { continue }
                     if neighbor.kind == .richtext, PreviewCache.shared.rich(for: neighbor.id) == nil {
-                        let payload = await model.payload(for: neighbor.id)
+                        let payload = await model.payload(for: neighbor.id, utis: RichPreview.utis)
                         if let text = RichPreview.attributed(payload: payload), !Task.isCancelled {
                             PreviewCache.shared.setRich(text, for: neighbor.id)
                         }
@@ -259,14 +334,23 @@ struct PreviewPane: View {
     @ViewBuilder private func contextualTip(for item: ClipListItem) -> some View {
         if let prefs = model.prefs {
             if model.hasImage(item), let ocr = item.ocrText, !ocr.isEmpty, !prefs.ocrTipDismissed {
-                tipBanner("Text indexed on-device — search any word inside this image, or press ⇧⏎ to copy text.") {
+                tipBanner(
+                    String(
+                        localized:
+                            "Text indexed on-device — search any word inside this image, or press ⇧⏎ to copy text.",
+                        bundle: .module)
+                ) {
                     prefs.ocrTipDismissed = true
                 }
             } else if model.activeTransform == nil,
                 model.availableTransforms.contains(where: { ["json", "jwt", "b64"].contains($0.id) }),
                 !prefs.transformTipDismissed
             {
-                tipBanner("Tip: type json, jwt, or b64 in the search field to transform on the fly.") {
+                tipBanner(
+                    String(
+                        localized: "Tip: type json, jwt, or b64 in the search field to transform on the fly.",
+                        bundle: .module)
+                ) {
                     prefs.transformTipDismissed = true
                 }
             }
@@ -280,9 +364,9 @@ struct PreviewPane: View {
                 .foregroundStyle(Theme.brandAccent)
             Text(message)
                 .font(Theme.rowMeta)
-                .foregroundStyle(Theme.secondary(scheme))
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
             Spacer(minLength: 4)
-            Button("Got it", action: onDismiss)
+            Button(String(localized: "Got it", bundle: .module), action: onDismiss)
                 .font(Theme.rowMeta)
                 .buttonStyle(.plain)
                 .foregroundStyle(Theme.accent)
@@ -290,11 +374,17 @@ struct PreviewPane: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
-        .background(.quaternary.opacity(0.45))
+        .background(Theme.subtleFill(scheme, contrast: contrast))
     }
 
     private func wantsHighlight(_ item: ClipListItem) -> Bool {
         model.highlightCode && model.activeTransform == nil && item.kind == .code && item.content != nil
+    }
+
+    private func resolvedRichState(for id: Int64, cached: AttributedString?) -> RichLoadState {
+        if let cached { return .loaded(cached) }
+        if let richState, richState.id == id { return richState.state }
+        return .loading
     }
 
     private func colourFormats(_ formats: [TransformOutput.Format]) -> some View {
@@ -303,8 +393,14 @@ struct PreviewPane: View {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Color(hex: hex) ?? .gray)
                     .frame(height: 64)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.separator))
-                    .accessibilityLabel(PanoUIL10n.format("preview.colour.swatch", hex))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder(
+                                Theme.border(scheme, contrast: contrast),
+                                lineWidth: contrast == .increased ? 1.25 : 0.5
+                            )
+                    )
+                    .accessibilityLabel(String(localized: "Colour swatch \(hex)", bundle: .module))
             }
             ForEach(Array(formats.enumerated()), id: \.element.id) { index, format in
                 let isSelected = index == model.selectedColourFormatIndex
@@ -316,7 +412,9 @@ struct PreviewPane: View {
                     HStack(spacing: 8) {
                         Text(format.label)
                             .font(Theme.rowMeta)
-                            .foregroundStyle(isSelected ? Theme.accent : Theme.secondary(scheme))
+                            .foregroundStyle(
+                                isSelected ? Theme.accent : Theme.secondary(scheme, contrast: contrast)
+                            )
                             .frame(width: 68, alignment: .leading)
                         Text(format.value)
                             .font(Theme.previewBody)
@@ -325,7 +423,9 @@ struct PreviewPane: View {
                         if rank <= 5 {
                             Text("⌥\(rank)")
                                 .font(Theme.rowMeta)
-                                .foregroundStyle(isSelected ? Theme.accent : Theme.secondary(scheme))
+                                .foregroundStyle(
+                                    isSelected ? Theme.accent : Theme.secondary(scheme, contrast: contrast)
+                                )
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 1)
                                 .background(
@@ -350,34 +450,84 @@ struct PreviewPane: View {
                 .buttonStyle(.plain)
                 .focusable(false)
                 .pointer()
-                .accessibilityLabel(PanoUIL10n.format("preview.colour.copy_label", format.label, format.value))
-                .accessibilityHint(PanoUIL10n.format("preview.colour.copy_hint", rank))
+                .accessibilityLabel(String(localized: "Copy \(format.label) \(format.value)", bundle: .module))
+                .accessibilityHint(
+                    String(
+                        localized:
+                            "Press Option-\(rank) to copy directly, or Option-Up and Option-Down with Return.",
+                        bundle: .module
+                    )
+                )
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         }
         .padding(14)
     }
 
-    private func centeredNote(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.previewBody)
-            .foregroundStyle(Theme.secondary(scheme))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
+    private func maskedCard(for item: ClipListItem) -> some View {
+        let title = MaskedCopy.previewTitle(for: item.sensitivity)
+        let explanation = MaskedCopy.previewBody(for: item)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "eye.slash")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.brandAccent)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(Theme.rowContent.weight(.semibold))
+            }
+            Text(explanation)
+                .font(Theme.rowMeta)
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                model.revealSelected()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "eye")
+                        .font(.system(size: 11, weight: .medium))
+                        .accessibilityHidden(true)
+                    Text(MaskedCopy.revealTitle())
+                        .font(Theme.chipFont.weight(.medium))
+                    Text("⌘R")
+                        .font(Theme.chipFont)
+                        .foregroundStyle(Color.white.opacity(0.8))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.accent))
+                .foregroundStyle(Color.white)
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .pointer()
+            .accessibilityLabel(MaskedCopy.revealAccessibilityLabel(for: item.sensitivity))
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 9)
+                .fill(Color.primary.opacity(scheme == .dark ? 0.05 : 0.035))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9)
+                .strokeBorder(.primary.opacity(scheme == .dark ? 0.10 : 0.08), lineWidth: 0.5)
+        )
+        .padding(14)
     }
 
     private var footer: some View {
         HStack {
             Text(Self.footerHint(for: model))
                 .font(Theme.chipFont)
-                .foregroundStyle(Theme.secondary(scheme))
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 6)
             if !model.autoPasteActive {
-                Text(PanoUIL10n.string("preview.footer.then_paste"))
+                Text(String(localized: "then ⌘V in your app", bundle: .module))
                     .font(Theme.chipFont)
-                    .foregroundStyle(Theme.secondary(scheme))
+                    .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                     .fixedSize()
             }
         }
@@ -392,39 +542,50 @@ struct PreviewPane: View {
         return !Task.isCancelled
     }
 
-    static func footerHint(for model: PanelModel, language: String? = nil) -> String {
-        func localized(_ key: String) -> String {
-            if let language { return PanoUIL10n.string(key, language: language) }
-            return PanoUIL10n.string(key)
-        }
-        func formatted(_ key: String, _ args: CVarArg...) -> String {
-            let template = localized(key)
-            let locale = language.map(Locale.init(identifier:)) ?? Locale.current
-            return String(format: template, locale: locale, arguments: args)
-        }
-
-        let verb = localized(model.autoPasteActive ? "preview.verb.paste" : "preview.verb.copy")
+    static func footerHint(for model: PanelModel, bundle: Bundle = .module) -> String {
         let item = model.selectedItem
-
+        if let item, item.isMasked {
+            return MaskedCopy.footerHint(
+                isRevealed: model.isRevealed(item.id),
+                hasActiveTransform: model.activeTransform != nil,
+                inPinboard: model.selectedPinboardId != nil,
+                autoPasteActive: model.autoPasteActive,
+                bundle: bundle
+            )
+        }
         if !model.colourFormats.isEmpty {
-            return formatted("preview.footer.colour_formats", verb)
+            return model.autoPasteActive
+                ? String(localized: "⏎ paste format · ⌥↑↓ / ⌥1–5 · ⌘T raw", bundle: bundle)
+                : String(localized: "⏎ copy format · ⌥↑↓ / ⌥1–5 · ⌘T raw", bundle: bundle)
         }
         if (item?.kind == .image || item?.kind == .file), let ocr = item?.ocrText, !ocr.isEmpty {
-            return formatted("preview.footer.image_ocr", verb, verb)
+            return model.autoPasteActive
+                ? String(localized: "⏎ paste image · ⇧⏎ paste text · ⌘⇧O OCR", bundle: bundle)
+                : String(localized: "⏎ copy image · ⇧⏎ copy text · ⌘⇧O OCR", bundle: bundle)
         }
         if model.activeTransform != nil {
-            return formatted("preview.footer.transform", verb)
+            return model.autoPasteActive
+                ? String(localized: "⏎ paste transformed · ⇧⏎ raw · ⌘T next", bundle: bundle)
+                : String(localized: "⏎ copy transformed · ⇧⏎ raw · ⌘T next", bundle: bundle)
         }
         if model.selectedPinboardId != nil {
-            return formatted("preview.footer.pinboard", verb)
+            return model.autoPasteActive
+                ? String(localized: "⏎ paste · ⌘⌫ remove · ⌘⇧⌫ delete board · Esc clear", bundle: bundle)
+                : String(localized: "⏎ copy · ⌘⌫ remove · ⌘⇧⌫ delete board · Esc clear", bundle: bundle)
         }
         if model.selectedAppId != nil || !model.query.trimmingCharacters(in: .whitespaces).isEmpty {
-            return formatted("preview.footer.filtered", verb)
+            return model.autoPasteActive
+                ? String(localized: "⏎ paste · ⇧⏎ raw · ⌘P pin · Esc clear", bundle: bundle)
+                : String(localized: "⏎ copy · ⇧⏎ raw · ⌘P pin · Esc clear", bundle: bundle)
         }
         if !model.availableTransforms.isEmpty {
-            return formatted("preview.footer.default_transforms", verb)
+            return model.autoPasteActive
+                ? String(localized: "⏎ paste · ⌘T transform · ⌘P pin · ⌘⌫ delete", bundle: bundle)
+                : String(localized: "⏎ copy · ⌘T transform · ⌘P pin · ⌘⌫ delete", bundle: bundle)
         }
-        return formatted("preview.footer.default", verb)
+        return model.autoPasteActive
+            ? String(localized: "⏎ paste · ⇧⏎ raw · ⌘P pin · ⌘⌫ delete", bundle: bundle)
+            : String(localized: "⏎ copy · ⇧⏎ raw · ⌘P pin · ⌘⌫ delete", bundle: bundle)
     }
 }
 
@@ -434,6 +595,7 @@ private struct ImagePreview: View {
     @State private var image: NSImage?
     @State private var loaded = false
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         ScrollView {
@@ -444,9 +606,9 @@ private struct ImagePreview: View {
                             .resizable()
                             .scaledToFit()
                             .frame(maxWidth: .infinity, maxHeight: 280)
-                            .accessibilityLabel("Copied image")
+                            .accessibilityLabel(String(localized: "Copied image", bundle: .module))
                     } else if loaded {
-                        Text(item.content ?? "File")
+                        Text(item.content ?? String(localized: "File", bundle: .module))
                             .font(Theme.previewBody)
                             .textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -458,16 +620,22 @@ private struct ImagePreview: View {
                 }
                 .padding(14)
 
-                if loaded || PreviewCache.shared.image(for: item.id) != nil, model.ocrEnabled,
-                    let ocr = item.ocrText ?? item.content, !ocr.isEmpty
+                if loaded || PreviewCache.shared.image(for: item.id) != nil,
+                    model.hasImage(item), model.ocrEnabled
                 {
-                    Divider()
-                    Text(ocr)
-                        .font(Theme.rowMeta)
-                        .foregroundStyle(Theme.secondary(scheme))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
+                    if let ocr = item.ocrText, !ocr.isEmpty {
+                        Divider()
+                        Text(ocr)
+                            .font(Theme.rowMeta)
+                            .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                            .accessibilityLabel(String(localized: "Extracted image text", bundle: .module))
+                    } else if let status = model.ocrStatus(for: item.id) {
+                        Divider()
+                        ocrStatusView(status)
+                    }
                 }
             }
         }
@@ -491,6 +659,48 @@ private struct ImagePreview: View {
                 }
             }
             if !Task.isCancelled { loaded = true }
+        }
+    }
+
+    @ViewBuilder private func ocrStatusView(_ status: OCRStatus) -> some View {
+        switch status {
+        case .scanning:
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text(String(localized: "Scanning text…", bundle: .module))
+                    .font(Theme.rowMeta)
+                    .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(String(localized: "Scanning text in image", bundle: .module))
+        case .empty:
+            Text(String(localized: "No text found in image", bundle: .module))
+                .font(Theme.rowMeta)
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .accessibilityLabel(String(localized: "No text found in image", bundle: .module))
+        case .failed:
+            HStack(spacing: 8) {
+                Text(String(localized: "Couldn't read text from image", bundle: .module))
+                    .font(Theme.rowMeta)
+                    .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
+                Spacer(minLength: 8)
+                Button(String(localized: "Retry", bundle: .module)) {
+                    model.retryOCR(for: item.id)
+                }
+                .font(Theme.chipFont)
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.accent)
+                .focusable(false)
+                .pointer()
+                .accessibilityLabel(String(localized: "Retry reading text from image", bundle: .module))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
         }
     }
 }

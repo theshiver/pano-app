@@ -149,6 +149,11 @@ public struct PanelKeyRouter {
                 model.togglePinSelected()
                 return true
             }
+            if key == kVK_ANSI_R || char == "r" {
+                guard model.selectedItem?.isMasked == true else { return false }
+                model.toggleRevealSelected()
+                return true
+            }
             if key == kVK_ANSI_L || char == "l" {
                 model.requestSearchFocus()
                 return true
