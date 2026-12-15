@@ -159,8 +159,7 @@ public struct SettingsView: View {
                         prefs.hotKeyDisplay = display
                         onHotKeyChanged()
                     }
-                    .frame(minWidth: 130, idealWidth: 150)
-                    .frame(height: 22)
+                    .frame(width: 150, height: 22)
                 }
                 Picker(String(localized: "Appears", bundle: .module), selection: $prefs.panelPosition) {
                     Text(String(localized: "Near the cursor", bundle: .module)).tag(PanelPosition.nearCursor)

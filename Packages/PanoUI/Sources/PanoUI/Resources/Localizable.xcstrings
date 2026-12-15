@@ -740,7 +740,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sabitlenmemiş Tümünü Temizle…"
+            "value" : "Sabitlenmemişleri Temizle…"
           }
         }
       }
@@ -2687,7 +2687,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pano yakalamayı duraklat"
+            "value" : "Kopyalananları kaydetmeyi duraklat"
           }
         }
       }
@@ -2761,7 +2761,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sabitlenenler"
+            "value" : "Sabitli"
           }
         }
       }
@@ -3407,7 +3407,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ardından uygulamanızda ⌘V"
+            "value" : "sonra ⌘V"
           }
         }
       }

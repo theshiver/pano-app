@@ -73,7 +73,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sabitlenmemiş Tümünü…"
+            "value" : "Sabitlenmemişlerin Tümü…"
           }
         }
       }
@@ -448,7 +448,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yakalamayı duraklat"
+            "value" : "Kaydı duraklat"
           }
         }
       }
