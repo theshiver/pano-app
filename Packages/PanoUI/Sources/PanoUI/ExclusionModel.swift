@@ -7,32 +7,50 @@ import PanoStore
 @MainActor
 @Observable
 public final class ExclusionModel {
+    public struct RunningApp: Sendable, Identifiable, Equatable, Hashable {
+        public let bundleId: String
+        public let displayName: String
+
+        public var id: String { bundleId }
+
+        public init(bundleId: String, displayName: String) {
+            self.bundleId = bundleId
+            self.displayName = displayName
+        }
+    }
+
     public var apps: [ExcludedApp] = []
-    public var runningApps: [ExclusionAppCandidate] = []
-    public var recentApps: [ExclusionAppCandidate] = []
+    public var runningApps: [RunningApp] = []
+    public var recentApps: [RunningApp] = []
+    public var feedbackMessage: String?
+
     private let onAdd: () -> Void
-    private let onAddApp: (String, String) -> Void
-    private let onRemove: (String) -> Void
+    private let onAddRunningApp: (RunningApp) -> Void
     private let onUpdateKinds: (String, Set<Clip.Kind>?) -> Void
+    private let onRemove: (String) -> Void
+    private let onRefreshRunningApps: () -> Void
     private let onRestoreDefaults: () -> Void
 
     public init(
         onAdd: @escaping () -> Void,
-        onAddApp: @escaping (String, String) -> Void = { _, _ in },
-        onRemove: @escaping (String) -> Void,
+        onAddRunningApp: @escaping (RunningApp) -> Void = { _ in },
         onUpdateKinds: @escaping (String, Set<Clip.Kind>?) -> Void = { _, _ in },
+        onRemove: @escaping (String) -> Void,
+        onRefreshRunningApps: @escaping () -> Void = {},
         onRestoreDefaults: @escaping () -> Void = {}
     ) {
         self.onAdd = onAdd
-        self.onAddApp = onAddApp
-        self.onRemove = onRemove
+        self.onAddRunningApp = onAddRunningApp
         self.onUpdateKinds = onUpdateKinds
+        self.onRemove = onRemove
+        self.onRefreshRunningApps = onRefreshRunningApps
         self.onRestoreDefaults = onRestoreDefaults
     }
 
     public func add() { onAdd() }
-    public func addApp(bundleId: String, displayName: String) { onAddApp(bundleId, displayName) }
+    public func addRunningApp(_ app: RunningApp) { onAddRunningApp(app) }
+    public func updateKinds(for bundleId: String, kinds: Set<Clip.Kind>?) { onUpdateKinds(bundleId, kinds) }
     public func remove(_ bundleId: String) { onRemove(bundleId) }
-    public func updateKinds(bundleId: String, kinds: Set<Clip.Kind>?) { onUpdateKinds(bundleId, kinds) }
+    public func refreshRunningApps() { onRefreshRunningApps() }
     public func restoreDefaults() { onRestoreDefaults() }
 }
