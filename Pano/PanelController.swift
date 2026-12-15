@@ -101,7 +101,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     private func installMonitors() {
         if keyMonitor == nil {
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, self.panel.isVisible else { return event }
+                guard let self, self.panel.isVisible, self.panel.childWindows?.isEmpty ?? true else { return event }
                 let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
                 switch event.keyCode {
                 case 43 where modifiers == .command:  // ⌘,

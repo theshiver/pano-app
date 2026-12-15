@@ -124,11 +124,27 @@ public struct PanelView: View {
                     if model.query.isEmpty { SearchHints() } else { ghostCompletion }
                 }
                 .onKeyPress(.tab) { model.acceptCompletion() ? .handled : .ignored }
-                .onKeyPress(.downArrow) {
-                    model.moveSelection(by: 1); return .handled
+                .onKeyPress(keys: [.downArrow], phases: .down) { press in
+                    if press.modifiers.contains([.command, .option]), let boardId = model.selectedPinboardId {
+                        model.movePinboard(boardId, by: 1)
+                        return .handled
+                    }
+                    guard !press.modifiers.contains(.command), !press.modifiers.contains(.option),
+                        !press.modifiers.contains(.control)
+                    else { return .ignored }
+                    model.moveSelection(by: 1)
+                    return .handled
                 }
-                .onKeyPress(.upArrow) {
-                    model.moveSelection(by: -1); return .handled
+                .onKeyPress(keys: [.upArrow], phases: .down) { press in
+                    if press.modifiers.contains([.command, .option]), let boardId = model.selectedPinboardId {
+                        model.movePinboard(boardId, by: -1)
+                        return .handled
+                    }
+                    guard !press.modifiers.contains(.command), !press.modifiers.contains(.option),
+                        !press.modifiers.contains(.control)
+                    else { return .ignored }
+                    model.moveSelection(by: -1)
+                    return .handled
                 }
                 .onKeyPress(.escape) {
                     if !model.query.isEmpty {
@@ -142,10 +158,20 @@ public struct PanelView: View {
                     model.pasteSelected(plainText: press.modifiers.contains(.shift))
                     return .handled
                 }
-                .onKeyPress(characters: .decimalDigits, phases: .down) { press in
-                    guard press.modifiers.contains(.command), let n = Int(press.characters), n >= 1, n <= 9 else {
+                .onKeyPress(keys: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"], phases: .down) { press in
+                    guard press.modifiers.contains(.command), let n = Int(String(press.key.character)) else {
                         return .ignored
                     }
+                    if press.modifiers.contains(.option) {
+                        if n == 0 {
+                            model.selectApp(nil)
+                            model.selectPinboard(nil)
+                        } else {
+                            model.selectPinboard(rank: n)
+                        }
+                        return .handled
+                    }
+                    guard n >= 1, n <= 9 else { return .ignored }
                     if press.modifiers.contains(.shift) {
                         model.toggleSelectedClipInPinboard(rank: n)
                     } else {
@@ -155,12 +181,24 @@ public struct PanelView: View {
                 }
                 .onKeyPress(characters: CharacterSet(charactersIn: "[]"), phases: .down) { press in
                     guard press.modifiers.contains(.command) else { return .ignored }
-                    model.moveAppSelection(by: press.characters == "]" ? 1 : -1)
+                    model.moveRailSelection(by: press.characters == "]" ? 1 : -1)
                     return .handled
                 }
                 .onKeyPress(characters: CharacterSet(charactersIn: "pP"), phases: .down) { press in
                     guard press.modifiers.contains(.command) else { return .ignored }
                     model.togglePinSelected()
+                    return .handled
+                }
+                .onKeyPress(characters: CharacterSet(charactersIn: "nN"), phases: .down) { press in
+                    guard press.modifiers == .command else { return .ignored }
+                    model.isCreatingPinboard = true
+                    return .handled
+                }
+                .onKeyPress(characters: CharacterSet(charactersIn: "eE"), phases: .down) { press in
+                    guard press.modifiers == .command,
+                        let board = model.pinboards.first(where: { $0.id == model.selectedPinboardId })
+                    else { return .ignored }
+                    model.editingPinboard = board
                     return .handled
                 }
 
@@ -242,10 +280,24 @@ public struct PanelView: View {
         Divider()
         Button(item.isPinned ? "Unpin" : "Pin") { model.togglePin(item.id) }
         if !model.pinboards.isEmpty {
-            Menu("Add to Pinboard") {
+            let memberIds = Set(model.clipPinboardIds[item.id] ?? [])
+            Menu(String(localized: "Pinboards", bundle: .module)) {
                 ForEach(model.pinboards) { board in
-                    Button(board.name) { model.addClip(item.id, toPinboard: board.id) }
+                    Button {
+                        model.toggleClip(item.id, inPinboard: board.id)
+                    } label: {
+                        if memberIds.contains(board.id) {
+                            Label(board.name, systemImage: "checkmark")
+                        } else {
+                            Text(board.name)
+                        }
+                    }
                 }
+            }
+        }
+        if let board = model.pinboards.first(where: { $0.id == model.selectedPinboardId }) {
+            Button(String(localized: "Remove from “\(board.name)”", bundle: .module)) {
+                model.toggleClip(item.id, inPinboard: board.id)
             }
         }
         Divider()

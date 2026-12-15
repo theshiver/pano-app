@@ -277,3 +277,63 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     let contents = Set(try await store.recent().compactMap(\.content))
     #expect(contents == ["old", "pinned recent"])
 }
+
+@Test func updatePinboardUpdatesMetadataAndRejectsBlankName() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let id = try await store.createPinboard(name: "Work", colour: "#2A6DF0", icon: "briefcase")
+    try await store.updatePinboard(id: id, name: "  Personal  ", colour: "#16A34A", icon: "star")
+
+    let boards = try await store.pinboards()
+    #expect(boards.count == 1)
+    #expect(boards[0].name == "Personal")
+    #expect(boards[0].colour == "#16A34A")
+    #expect(boards[0].icon == "star")
+
+    await #expect(throws: PinboardError.emptyName) {
+        try await store.updatePinboard(id: id, name: "   \n ", colour: "#E6563D", icon: "pin")
+    }
+    let afterReject = try await store.pinboards()
+    #expect(afterReject[0].name == "Personal")
+}
+
+@Test func reorderPinboardsPersistsUpdatedSortOrder() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let first = try await store.createPinboard(name: "First", colour: "#E6563D", icon: "pin")
+    let second = try await store.createPinboard(name: "Second", colour: "#2A6DF0", icon: "briefcase")
+    let third = try await store.createPinboard(name: "Third", colour: "#16A34A", icon: "star")
+
+    try await store.reorderPinboards(orderedIds: [third, first, second])
+    let boards = try await store.pinboards()
+    #expect(boards.map(\.id) == [third, first, second])
+    #expect(boards.map(\.sortOrder) == [1, 2, 3])
+}
+
+@Test func pinboardMembershipsReturnsOrderedBoardIdsAndHandlesEmptyInput() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    #expect(try await store.pinboardMemberships(for: []).isEmpty)
+
+    let clipA = try await store.insert(text("alpha"))
+    let clipB = try await store.insert(text("beta"))
+    let board1 = try await store.createPinboard(name: "One", colour: "#E6563D", icon: "pin")
+    let board2 = try await store.createPinboard(name: "Two", colour: "#2A6DF0", icon: "star")
+    let board3 = try await store.createPinboard(name: "Three", colour: "#16A34A", icon: "bolt")
+
+    try await store.addToPinboard(clipId: clipA, pinboardId: board3)
+    try await store.addToPinboard(clipId: clipA, pinboardId: board1)
+    try await store.addToPinboard(clipId: clipB, pinboardId: board2)
+
+    let initial = try await store.pinboardMemberships(for: [clipA, clipB])
+    #expect(initial[clipA] == [board1, board3])
+    #expect(initial[clipB] == [board2])
+
+    try await store.reorderPinboards(orderedIds: [board3, board2, board1])
+    let reordered = try await store.pinboardMemberships(for: [clipA, clipB])
+    #expect(reordered[clipA] == [board3, board1])
+    #expect(reordered[clipB] == [board2])
+}

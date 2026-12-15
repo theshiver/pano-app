@@ -56,6 +56,8 @@ targets:
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: com.cancetin.pano.clip
             UTTypeDescription: Pano clipboard item
+          - UTTypeIdentifier: com.cancetin.pano.pinboard
+            UTTypeDescription: Pano pinboard
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.cancetin.pano

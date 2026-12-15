@@ -350,6 +350,29 @@ public actor Store {
         }
     }
 
+    public func updatePinboard(id: Int64, name: String, colour: String, icon: String?) throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw PinboardError.emptyName }
+        _ = try dbQueue.write { db in
+            try db.execute(
+                sql: "UPDATE pinboard SET name = ?, colour = ?, icon = ? WHERE id = ?",
+                arguments: [trimmed, colour, icon, id]
+            )
+        }
+    }
+
+    public func reorderPinboards(orderedIds: [Int64]) throws {
+        guard !orderedIds.isEmpty else { return }
+        try dbQueue.write { db in
+            for (index, id) in orderedIds.enumerated() {
+                try db.execute(
+                    sql: "UPDATE pinboard SET sort_order = ? WHERE id = ?",
+                    arguments: [index + 1, id]
+                )
+            }
+        }
+    }
+
     /// Deletes the board only; its clips stay in the history (`ON DELETE CASCADE` drops the links).
     public func deletePinboard(id: Int64) throws {
         _ = try dbQueue.write { db in try db.execute(sql: "DELETE FROM pinboard WHERE id = ?", arguments: [id]) }
@@ -379,6 +402,29 @@ public actor Store {
             Set(
                 try Int64.fetchAll(
                     db, sql: "SELECT pinboard_id FROM pinboard_clip WHERE clip_id = ?", arguments: [clipId]))
+        }
+    }
+
+    public func pinboardMemberships(for clipIds: [Int64]) throws -> [Int64: [Int64]] {
+        guard !clipIds.isEmpty else { return [:] }
+        let placeholders = Array(repeating: "?", count: clipIds.count).joined(separator: ", ")
+        let args: [DatabaseValueConvertible] = clipIds
+        let sql = """
+            SELECT pc.clip_id, pc.pinboard_id
+            FROM pinboard_clip pc
+            JOIN pinboard p ON p.id = pc.pinboard_id
+            WHERE pc.clip_id IN (\(placeholders))
+            ORDER BY p.sort_order, p.id
+            """
+        return try dbQueue.read { db in
+            let rows = try Row.fetchAll(db, sql: sql, arguments: StatementArguments(args))
+            var result: [Int64: [Int64]] = [:]
+            for row in rows {
+                let clipId: Int64 = row["clip_id"]
+                let pinboardId: Int64 = row["pinboard_id"]
+                result[clipId, default: []].append(pinboardId)
+            }
+            return result
         }
     }
 

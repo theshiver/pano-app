@@ -2,8 +2,7 @@ import PanoStore
 import SwiftUI
 
 struct PinboardRail: View {
-    let model: PanelModel
-    @State private var creating = false
+    @Bindable var model: PanelModel
     @State private var dropTarget: Int64?
 
     static let colours = ["#E6563D", "#2A6DF0", "#D97706", "#16A34A", "#7C3AED", "#0891B2", "#DB2777", "#6E6E73"]
@@ -12,11 +11,11 @@ struct PinboardRail: View {
     var body: some View {
         VStack(spacing: 8) {
             Divider().padding(.horizontal, 12)
-            ForEach(model.pinboards) { board in
-                boardButton(board)
+            ForEach(Array(model.pinboards.enumerated()), id: \.element.id) { index, board in
+                boardButton(board, index: index)
             }
             Button {
-                creating = true
+                model.isCreatingPinboard = true
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 12, weight: .medium))
@@ -27,21 +26,61 @@ struct PinboardRail: View {
             .buttonStyle(.plain)
             .focusable(false)
             .pointer()
-            .help("New pinboard")
-            .accessibilityLabel("New pinboard")
-            .popover(isPresented: $creating) {
-                NewPinboardForm(
-                    onCreate: { name, colour, icon in
+            .help(String(localized: "New pinboard", bundle: .module))
+            .accessibilityLabel(String(localized: "New pinboard", bundle: .module))
+            .popover(isPresented: $model.isCreatingPinboard) {
+                PinboardForm(
+                    mode: .create,
+                    onSubmit: { name, colour, icon in
                         model.createPinboard(name: name, colour: colour, icon: icon)
-                        creating = false
+                        model.isCreatingPinboard = false
                     },
-                    onCancel: { creating = false }
+                    onCancel: { model.isCreatingPinboard = false }
                 )
             }
         }
+        .onChange(of: model.isCreatingPinboard) { old, new in
+            if old && !new { model.requestSearchFocus() }
+        }
+        .onChange(of: model.editingPinboard) { old, new in
+            if old != nil && new == nil { model.requestSearchFocus() }
+        }
     }
 
-    private func boardButton(_ board: Pinboard) -> some View {
+    private func editBinding(for board: Pinboard) -> Binding<Bool> {
+        Binding(
+            get: { model.editingPinboard?.id == board.id },
+            set: { presented in
+                if !presented && model.editingPinboard?.id == board.id {
+                    model.editingPinboard = nil
+                }
+            }
+        )
+    }
+
+    private func handleDrop(_ items: [PinboardDropItem], onto target: Pinboard) -> Bool {
+        var handled = false
+        for item in items {
+            switch item {
+            case .clip(let drag):
+                model.addClip(drag.id, toPinboard: target.id)
+                handled = true
+            case .pinboard(let drag):
+                guard drag.id != target.id else { continue }
+                var ordered = model.pinboards.map(\.id)
+                guard let from = ordered.firstIndex(of: drag.id), let to = ordered.firstIndex(of: target.id) else {
+                    continue
+                }
+                let moved = ordered.remove(at: from)
+                ordered.insert(moved, at: to)
+                model.reorderPinboards(orderedIds: ordered)
+                handled = true
+            }
+        }
+        return handled
+    }
+
+    private func boardButton(_ board: Pinboard, index: Int) -> some View {
         let selected = model.selectedPinboardId == board.id
         let targeted = dropTarget == board.id
         let ring: Color = selected || targeted ? Theme.accent : .clear
@@ -66,84 +105,40 @@ struct PinboardRail: View {
         .focusable(false)
         .pointer()
         .help(board.name)
-        .accessibilityLabel("Pinboard \(board.name)")
+        .accessibilityLabel(String(localized: "Pinboard \(board.name)", bundle: .module))
         .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .contextMenu {
-            Button("Delete “\(board.name)”", role: .destructive) { model.deletePinboard(board.id) }
+        .draggable(PinboardDrag(id: board.id))
+        .popover(isPresented: editBinding(for: board)) {
+            PinboardForm(
+                mode: .edit(board),
+                onSubmit: { name, colour, icon in
+                    model.updatePinboard(id: board.id, name: name, colour: colour, icon: icon)
+                    model.editingPinboard = nil
+                },
+                onCancel: { model.editingPinboard = nil }
+            )
         }
-        .dropDestination(for: ClipDrag.self) { drags, _ in
-            for drag in drags { model.addClip(drag.id, toPinboard: board.id) }
-            return !drags.isEmpty
+        .contextMenu {
+            Button(String(localized: "Edit…", bundle: .module)) {
+                model.editingPinboard = board
+            }
+            Button(String(localized: "Move Up", bundle: .module)) {
+                model.movePinboard(board.id, by: -1)
+            }
+            .disabled(index == 0)
+            Button(String(localized: "Move Down", bundle: .module)) {
+                model.movePinboard(board.id, by: 1)
+            }
+            .disabled(index == model.pinboards.count - 1)
+            Divider()
+            Button(String(localized: "Delete “\(board.name)”", bundle: .module), role: .destructive) {
+                model.deletePinboard(board.id)
+            }
+        }
+        .dropDestination(for: PinboardDropItem.self) { items, _ in
+            handleDrop(items, onto: board)
         } isTargeted: { over in
             dropTarget = over ? board.id : (dropTarget == board.id ? nil : dropTarget)
         }
-    }
-}
-
-private struct NewPinboardForm: View {
-    let onCreate: (String, String, String) -> Void
-    let onCancel: () -> Void
-    @State private var name = ""
-    @State private var colour = PinboardRail.colours[0]
-    @State private var icon = PinboardRail.icons[0]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TextField("Name", text: $name)
-                .textFieldStyle(.roundedBorder)
-                .onSubmit(submit)
-            HStack(spacing: 6) {
-                ForEach(PinboardRail.colours, id: \.self) { c in
-                    Button {
-                        colour = c
-                    } label: {
-                        Circle()
-                            .fill(Color(hex: c) ?? .gray)
-                            .frame(width: 18, height: 18)
-                            .overlay(Circle().strokeBorder(.primary, lineWidth: colour == c ? 2 : 0))
-                    }
-                    .buttonStyle(.plain)
-                    .pointer()
-                    .accessibilityLabel("Colour \(c)")
-                    .accessibilityAddTraits(colour == c ? [.isSelected] : [])
-                }
-            }
-            HStack(spacing: 6) {
-                ForEach(PinboardRail.icons, id: \.self) { i in
-                    Button {
-                        icon = i
-                    } label: {
-                        Image(systemName: i)
-                            .frame(width: 22, height: 22)
-                            .background(
-                                icon == i ? Theme.accent.opacity(0.2) : Color.clear,
-                                in: RoundedRectangle(cornerRadius: 5)
-                            )
-                    }
-                    .buttonStyle(.plain)
-                    .pointer()
-                    .accessibilityLabel("Icon \(i)")
-                    .accessibilityAddTraits(icon == i ? [.isSelected] : [])
-                }
-            }
-            HStack {
-                Button("Cancel", role: .cancel, action: onCancel)
-                    .keyboardShortcut(.cancelAction)
-                    .pointer()
-                Spacer()
-                Button("Create", action: submit)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .pointer()
-            }
-        }
-        .padding(12)
-        .frame(width: 248)
-    }
-
-    private func submit() {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-        onCreate(trimmed, colour, icon)
     }
 }

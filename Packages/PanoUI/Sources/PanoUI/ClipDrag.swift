@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// What a dragged row carries. Inside the panel (pinboards) the clip id travels under `.panoClip`.
 /// Into other apps it exports, by kind: a file clip as its URL (Finder copies it), an image clip as
 /// PNG/TIFF/JPEG bytes, everything else as text. Representations are ordered by priority.
-struct ClipDrag: Codable, Transferable {
+struct ClipDrag: Codable, Transferable, Sendable {
     var id: Int64
     var kind: Clip.Kind
     var text: String

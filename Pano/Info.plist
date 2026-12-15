@@ -32,6 +32,12 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.cancetin.pano.clip</string>
 		</dict>
+		<dict>
+			<key>UTTypeDescription</key>
+			<string>Pano pinboard</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.cancetin.pano.pinboard</string>
+		</dict>
 	</array>
 </dict>
 </plist>

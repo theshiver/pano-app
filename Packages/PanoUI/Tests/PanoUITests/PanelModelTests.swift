@@ -180,3 +180,143 @@ private func text(_ s: String) -> ClipCapture {
         ) == "⌘↩"
     )
 }
+
+@MainActor
+@Test func moveRailSelectionCyclesAllAppsAndPinboards() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date()
+    try await store.insert(
+        ClipCapture(
+            kind: .text, content: "safari clip",
+            representations: [.init(uti: "public.utf8-plain-text", data: Data("safari clip".utf8))],
+            sourceBundleId: "com.apple.Safari", sourceName: "Safari"
+        ),
+        now: now
+    )
+    try await store.insert(
+        ClipCapture(
+            kind: .text, content: "xcode clip",
+            representations: [.init(uti: "public.utf8-plain-text", data: Data("xcode clip".utf8))],
+            sourceBundleId: "com.apple.dt.Xcode", sourceName: "Xcode"
+        ),
+        now: now.addingTimeInterval(10)
+    )
+    let board1 = try await store.createPinboard(name: "Work", colour: "#2A6DF0", icon: "briefcase")
+    let board2 = try await store.createPinboard(name: "Design", colour: "#E6563D", icon: "star")
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(80))
+    #expect(model.selectedAppId == nil)
+    #expect(model.selectedPinboardId == nil)
+
+    model.moveRailSelection(by: 1)
+    #expect(model.selectedAppId == "com.apple.dt.Xcode")
+    #expect(model.selectedPinboardId == nil)
+
+    model.moveRailSelection(by: 1)
+    #expect(model.selectedAppId == "com.apple.Safari")
+    #expect(model.selectedPinboardId == nil)
+
+    model.moveRailSelection(by: 1)
+    #expect(model.selectedAppId == nil)
+    #expect(model.selectedPinboardId == board1)
+
+    model.moveRailSelection(by: 1)
+    #expect(model.selectedAppId == nil)
+    #expect(model.selectedPinboardId == board2)
+
+    model.moveRailSelection(by: 1)  // clamps at end
+    #expect(model.selectedPinboardId == board2)
+
+    model.moveRailSelection(by: -1)
+    #expect(model.selectedPinboardId == board1)
+    #expect(model.selectedAppId == nil)
+
+    model.moveRailSelection(by: -5)  // clamps back to All
+    #expect(model.selectedAppId == nil)
+    #expect(model.selectedPinboardId == nil)
+}
+
+@MainActor
+@Test func selectPinboardByRankSelectsBoardAndClearsApp() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    try await store.insert(
+        ClipCapture(
+            kind: .text, content: "clip",
+            representations: [.init(uti: "public.utf8-plain-text", data: Data("clip".utf8))],
+            sourceBundleId: "com.apple.Safari", sourceName: "Safari"
+        )
+    )
+    let board1 = try await store.createPinboard(name: "One", colour: "#2A6DF0", icon: "pin")
+    let board2 = try await store.createPinboard(name: "Two", colour: "#16A34A", icon: "star")
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(80))
+
+    model.selectApp("com.apple.Safari")
+    #expect(model.selectedAppId == "com.apple.Safari")
+
+    model.selectPinboard(rank: 2)
+    #expect(model.selectedAppId == nil)
+    #expect(model.selectedPinboardId == board2)
+
+    model.selectPinboard(rank: 1)
+    #expect(model.selectedPinboardId == board1)
+
+    model.selectPinboard(rank: 9)  // out of range ignored
+    #expect(model.selectedPinboardId == board1)
+}
+
+@MainActor
+@Test func updateAndMovePinboardPersistAndRefresh() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let board1 = try await store.createPinboard(name: "Alpha", colour: "#2A6DF0", icon: "pin")
+    let board2 = try await store.createPinboard(name: "Beta", colour: "#16A34A", icon: "star")
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(80))
+
+    model.updatePinboard(id: board1, name: "Alpha Renamed", colour: "#E6563D", icon: "bolt")
+    try await Task.sleep(for: .milliseconds(80))
+    #expect(model.pinboards.first(where: { $0.id == board1 })?.name == "Alpha Renamed")
+    #expect(model.pinboards.first(where: { $0.id == board1 })?.colour == "#E6563D")
+    #expect(model.pinboards.first(where: { $0.id == board1 })?.icon == "bolt")
+
+    model.movePinboard(board2, by: -1)
+    #expect(model.pinboards.map(\.id) == [board2, board1])
+    try await Task.sleep(for: .milliseconds(80))
+    #expect(model.pinboards.map(\.id) == [board2, board1])
+    #expect(try await store.pinboards().map(\.id) == [board2, board1])
+}
+
+@MainActor
+@Test func toggleClipInPinboardRefreshesClipPinboardIds() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let clipId = try await store.insert(text("snippet"))
+    let board1 = try await store.createPinboard(name: "Work", colour: "#2A6DF0", icon: "briefcase")
+    let board2 = try await store.createPinboard(name: "Ideas", colour: "#D97706", icon: "bolt")
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(80))
+    #expect(model.clipPinboardIds[clipId] == nil)
+
+    model.toggleClip(clipId, inPinboard: board1)
+    try await Task.sleep(for: .milliseconds(80))
+    #expect(model.clipPinboardIds[clipId] == [board1])
+
+    model.toggleClip(clipId, inPinboard: board2)
+    try await Task.sleep(for: .milliseconds(80))
+    #expect(model.clipPinboardIds[clipId] == [board1, board2])
+
+    model.toggleClip(clipId, inPinboard: board1)
+    try await Task.sleep(for: .milliseconds(80))
+    #expect(model.clipPinboardIds[clipId] == [board2])
+}

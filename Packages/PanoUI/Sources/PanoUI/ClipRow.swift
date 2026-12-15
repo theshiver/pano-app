@@ -30,6 +30,21 @@ struct ClipRow: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
+            if !memberPinboards.isEmpty {
+                HStack(spacing: 3) {
+                    ForEach(memberPinboards.prefix(3)) { board in
+                        Circle()
+                            .fill(Color(hex: board.colour) ?? .gray)
+                            .frame(width: 6, height: 6)
+                    }
+                    if memberPinboards.count > 3 {
+                        Text("+\(memberPinboards.count - 3)")
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(Theme.secondary(scheme))
+                    }
+                }
+                .accessibilityHidden(true)
+            }
             if item.isPinned {
                 Image(systemName: "pin.fill")
                     .font(.system(size: 10))
@@ -101,8 +116,20 @@ struct ClipRow: View {
         return parts.joined(separator: " · ")
     }
 
+    private var memberPinboards: [Pinboard] {
+        guard let ids = model.clipPinboardIds[item.id], !ids.isEmpty else { return [] }
+        let byId = Dictionary(uniqueKeysWithValues: model.pinboards.map { ($0.id, $0) })
+        return ids.compactMap { byId[$0] }
+    }
+
     private var accessibilityText: String {
-        "\(item.kind.rawValue), \(item.isMasked ? "hidden" : (item.content ?? placeholder)), \(metadata)"
+        var text = "\(item.kind.rawValue), \(item.isMasked ? "hidden" : (item.content ?? placeholder)), \(metadata)"
+        if !memberPinboards.isEmpty {
+            let names = memberPinboards.map(\.name).joined(separator: ", ")
+            let boardsLabel = String(localized: "Pinboards: \(names)", bundle: .module)
+            text += ", \(boardsLabel)"
+        }
+        return text
     }
 
     @ViewBuilder private var kindBadge: some View {

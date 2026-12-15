@@ -13,6 +13,9 @@ public final class PanelModel {
         didSet { if selectedAppId != oldValue { reload(refreshChrome: false) } }
     }
     public private(set) var pinboards: [Pinboard] = []
+    public private(set) var clipPinboardIds: [Int64: [Int64]] = [:]
+    public var isCreatingPinboard = false
+    public var editingPinboard: Pinboard?
     public private(set) var totalCount = 0
     public private(set) var storageBytes: Int64 = 0
     public private(set) var selectedPinboardId: Int64? {
@@ -85,6 +88,8 @@ public final class PanelModel {
         query = ""
         selectedAppId = nil
         selectedPinboardId = nil
+        isCreatingPinboard = false
+        editingPinboard = nil
         reload(selectTop: true, refreshChrome: true)
     }
 
@@ -112,18 +117,23 @@ public final class PanelModel {
                 async let total = (try? await store.count()) ?? 0
                 async let bytes = await store.storageBytes()
                 let result = await fetch(appId.map { "app:\($0) " + searchText } ?? searchText, pinboardId: boardId)
+                let memberships = (try? await store.pinboardMemberships(for: result.map(\.id))) ?? [:]
                 guard !Task.isCancelled else { return }
                 items = result
+                clipPinboardIds = memberships
                 apps = await rail
                 pinboards = await boards
                 totalCount = await total
                 storageBytes = await bytes
             } else {
                 let result = await fetch(appId.map { "app:\($0) " + searchText } ?? searchText, pinboardId: boardId)
+                let memberships = (try? await store.pinboardMemberships(for: result.map(\.id))) ?? [:]
                 guard !Task.isCancelled else { return }
                 items = result
+                clipPinboardIds = memberships
             }
             if let appId, !apps.contains(where: { $0.id == appId }) { selectedAppId = nil }
+            if let boardId, !pinboards.contains(where: { $0.id == boardId }) { selectedPinboardId = nil }
             if selectTop || selectedId == nil || !items.contains(where: { $0.id == selectedId }) {
                 selectedId = items.first?.id
             } else {
@@ -194,11 +204,28 @@ public final class PanelModel {
         selectedAppId = (selectedAppId == bundleId) ? nil : bundleId
     }
 
-    public func moveAppSelection(by delta: Int) {
-        guard !apps.isEmpty else { return }
-        let current = apps.firstIndex { $0.id == selectedAppId } ?? -1
-        let next = min(max(-1, current + delta), apps.count - 1)
-        selectedAppId = next < 0 ? nil : apps[next].id
+    public func moveRailSelection(by delta: Int) {
+        let totalSlots = 1 + apps.count + pinboards.count
+        guard totalSlots > 1 else { return }
+        let current: Int
+        if let boardId = selectedPinboardId, let idx = pinboards.firstIndex(where: { $0.id == boardId }) {
+            current = 1 + apps.count + idx
+        } else if let appId = selectedAppId, let idx = apps.firstIndex(where: { $0.id == appId }) {
+            current = 1 + idx
+        } else {
+            current = 0
+        }
+        let next = min(max(0, current + delta), totalSlots - 1)
+        if next == 0 {
+            selectedAppId = nil
+            selectedPinboardId = nil
+        } else if next <= apps.count {
+            selectedAppId = apps[next - 1].id
+            selectedPinboardId = nil
+        } else {
+            selectedAppId = nil
+            selectedPinboardId = pinboards[next - 1 - apps.count].id
+        }
     }
 
     // MARK: Pinboards
@@ -207,11 +234,46 @@ public final class PanelModel {
         selectedPinboardId = (selectedPinboardId == id) ? nil : id
     }
 
+    public func selectPinboard(rank: Int) {
+        guard pinboards.indices.contains(rank - 1) else { return }
+        selectedAppId = nil
+        selectedPinboardId = pinboards[rank - 1].id
+    }
+
     public func createPinboard(name: String, colour: String, icon: String?) {
         Task {
             _ = try? await store.createPinboard(name: name, colour: colour, icon: icon)
             reload(refreshChrome: true)
         }
+    }
+
+    public func updatePinboard(id: Int64, name: String, colour: String, icon: String?) {
+        Task {
+            try? await store.updatePinboard(id: id, name: name, colour: colour, icon: icon)
+            reload(refreshChrome: true)
+        }
+    }
+
+    public func reorderPinboards(orderedIds: [Int64]) {
+        let byId = Dictionary(uniqueKeysWithValues: pinboards.map { ($0.id, $0) })
+        let reordered = orderedIds.compactMap { byId[$0] }
+        if reordered.count == pinboards.count {
+            pinboards = reordered
+        }
+        Task {
+            try? await store.reorderPinboards(orderedIds: orderedIds)
+            reload(refreshChrome: true)
+        }
+    }
+
+    public func movePinboard(_ id: Int64, by delta: Int) {
+        guard let index = pinboards.firstIndex(where: { $0.id == id }) else { return }
+        let target = index + delta
+        guard pinboards.indices.contains(target), target != index else { return }
+        var ordered = pinboards.map(\.id)
+        let moved = ordered.remove(at: index)
+        ordered.insert(moved, at: target)
+        reorderPinboards(orderedIds: ordered)
     }
 
     public func deletePinboard(_ id: Int64) {
@@ -229,9 +291,7 @@ public final class PanelModel {
         }
     }
 
-    public func toggleSelectedClipInPinboard(rank: Int) {
-        guard let clipId = selectedId, pinboards.indices.contains(rank - 1) else { return }
-        let boardId = pinboards[rank - 1].id
+    public func toggleClip(_ clipId: Int64, inPinboard boardId: Int64) {
         Task {
             let member = (try? await store.pinboardIds(of: clipId))?.contains(boardId) ?? false
             if member {
@@ -241,6 +301,11 @@ public final class PanelModel {
             }
             reload(refreshChrome: true)
         }
+    }
+
+    public func toggleSelectedClipInPinboard(rank: Int) {
+        guard let clipId = selectedId, pinboards.indices.contains(rank - 1) else { return }
+        toggleClip(clipId, inPinboard: pinboards[rank - 1].id)
     }
 
     // MARK: Transforms & selection
