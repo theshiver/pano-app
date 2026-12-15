@@ -5,6 +5,7 @@ struct PinboardRail: View {
     let model: PanelModel
     @State private var creating = false
     @State private var dropTarget: Int64?
+    @State private var boardPendingDelete: Pinboard?
 
     static let colours = ["#E6563D", "#2A6DF0", "#D97706", "#16A34A", "#7C3AED", "#0891B2", "#DB2777", "#6E6E73"]
     static let icons = ["pin", "briefcase", "star", "bolt", "heart", "folder", "tag", "book"]
@@ -39,6 +40,25 @@ struct PinboardRail: View {
                 )
             }
         }
+        .confirmationDialog(
+            boardPendingDelete.map { PanoL10n.deletePinboardTitle(name: $0.name) } ?? "",
+            isPresented: Binding(
+                get: { boardPendingDelete != nil },
+                set: { if !$0 { boardPendingDelete = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: boardPendingDelete
+        ) { board in
+            Button(PanoL10n.string("action.deletePinboard"), role: .destructive) {
+                model.deletePinboard(board.id)
+                boardPendingDelete = nil
+            }
+            Button(PanoL10n.string("action.cancel"), role: .cancel) {
+                boardPendingDelete = nil
+            }
+        } message: { _ in
+            Text(PanoL10n.string("alert.deletePinboard.message"))
+        }
     }
 
     private func boardButton(_ board: Pinboard) -> some View {
@@ -69,7 +89,11 @@ struct PinboardRail: View {
         .accessibilityLabel("Pinboard \(board.name)")
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .contextMenu {
-            Button("Delete “\(board.name)”", role: .destructive) { model.deletePinboard(board.id) }
+            Button(role: .destructive) {
+                boardPendingDelete = board
+            } label: {
+                Text("Delete “\(board.name)”")
+            }
         }
         .dropDestination(for: ClipDrag.self) { drags, _ in
             for drag in drags { model.addClip(drag.id, toPinboard: board.id) }

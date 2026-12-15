@@ -1,0 +1,58 @@
+/* Undo banner and status messages */
+"status.clipDeleted" = "Clip deleted";
+"status.clipRestored" = "Clip restored";
+"action.undo" = "Undo";
+"status.undoHelp" = "Undo clip deletion (⌘Z)";
+"accessibility.undoBanner" = "Clip deleted. Press Command-Z or activate Undo to restore.";
+"accessibility.undoDelete" = "Undo delete clip";
+"accessibility.undoDeleteHint" = "Restores the deleted clip and its selection position";
+
+/* Pinned clip delete confirmation */
+"alert.deletePinned.title" = "Delete pinned clip?";
+"alert.deletePinned.message" = "This clip is pinned. You can still undo the deletion for 6 seconds.";
+"action.delete" = "Delete";
+"action.cancel" = "Cancel";
+
+/* Pinboard delete confirmation */
+"alert.deletePinboard.title" = "Delete pinboard “%@”?";
+"alert.deletePinboard.message" = "Its clips will remain in your clipboard history.";
+"action.deletePinboard" = "Delete Pinboard";
+
+/* Clear history confirmations and status */
+"alert.clearRecent15m.title" = "Clear clips from the last 15 minutes?";
+"alert.clearRecent1h.title" = "Clear clips from the last hour?";
+"alert.clearRecent.title" = "Clear recent clips?";
+"alert.clearRecent.message.one" = "This will remove 1 unpinned clip. Pinned items and pinboard clips are kept. This cannot be undone.";
+"alert.clearRecent.message.many" = "This will remove %d unpinned clips. Pinned items and pinboard clips are kept. This cannot be undone.";
+"alert.clearRecent.empty.title" = "No recent unpinned clips to clear";
+"alert.clearRecent.empty.message" = "Pinned items and pinboard clips are kept.";
+"alert.clearAll.title" = "Clear clipboard history?";
+"alert.clearAll.message" = "This deletes all unpinned items. Pinned items and pinboard clips are kept. This cannot be undone.";
+"action.clear" = "Clear";
+"action.ok" = "OK";
+"status.removed.zero" = "No unpinned clips removed";
+"status.removed.one" = "Removed 1 clip";
+"status.removed.many" = "Removed %d clips";
+
+/* Store error recovery */
+"storeError.windowTitle" = "Pano Database Recovery";
+"storeError.title" = "Couldn’t Open Clipboard History";
+"storeError.subtitle" = "Pano couldn’t open its local database. Your files have not been deleted.";
+"storeError.detailsLabel" = "Error details";
+"storeError.folderLabel" = "Data folder";
+"storeError.backupCalloutTitle" = "Safe recovery";
+"storeError.backupCalloutBody" = "“Back Up and Start Fresh” moves existing database files and blobs into a timestamped backup folder beside your data folder, then starts a clean history.";
+"storeError.action.retry" = "Retry";
+"storeError.action.revealFolder" = "Show Data Folder in Finder";
+"storeError.action.backupAndReset" = "Back Up and Start Fresh";
+"storeError.action.quit" = "Quit Pano";
+"storeError.accessibility.retryHint" = "Attempts to open the existing clipboard database again";
+"storeError.accessibility.revealFolderHint" = "Opens the folder containing Pano’s database files in Finder";
+"storeError.accessibility.backupAndResetHint" = "Moves the existing database to a timestamped backup folder and creates a fresh database";
+"storeError.accessibility.quitHint" = "Quits Pano without changing any files";
+"storeError.recoveredStatus" = "Started fresh. Previous data was backed up.";
+"storeError.backupFailed" = "Backup failed: %@";
+"storeError.menu.tooltip" = "Pano — database error";
+"storeError.menu.showRecovery" = "Show Recovery Window…";
+"storeError.menu.revealFolder" = "Show Data Folder in Finder";
+"storeError.menu.quit" = "Quit Pano";

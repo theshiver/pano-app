@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboarding: OnboardingController?
     private var pasteHint: PasteHintController?
     private var settings: SettingsController?
+    private var storeError: StoreErrorController?
     private var prefs: Preferences?
     private var sweepTask: Task<Void, Never>?
     private var isPaused = false
@@ -28,13 +29,126 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let store: Store
+        openStoreOrShowRecovery()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let model, model.hasPendingDelete else { return .terminateNow }
+        Task { @MainActor in
+            await model.flushPendingDelete()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    private func openStoreOrShowRecovery() {
+        let folder = Self.storeFolder()
         do {
-            store = try Store(folder: Self.storeFolder())
+            let store = try Store(folder: folder)
+            finishLaunching(with: store)
         } catch {
             NSLog("Pano: failed to open store: \(error)")
-            return
+            presentStoreRecovery(error: error, folder: folder)
         }
+    }
+
+    private func presentStoreRecovery(error: any Error, folder: URL) {
+        setUpErrorStatusItem()
+        let controller = StoreErrorController(
+            errorMessage: error.localizedDescription,
+            storeFolderPath: folder.path,
+            onRetry: { [weak self] in self?.retryOpenStore() },
+            onRevealFolder: { [weak self] in self?.revealStoreFolder() },
+            onBackupAndReset: { [weak self] in self?.backupAndResetStore() },
+            onQuit: { NSApp.terminate(nil) }
+        )
+        self.storeError = controller
+        controller.show()
+    }
+
+    private func retryOpenStore() {
+        let folder = Self.storeFolder()
+        do {
+            let store = try Store(folder: folder)
+            completeRecovery(with: store, recoveredFromBackup: false)
+        } catch {
+            NSLog("Pano: retry open store failed: \(error)")
+            storeError?.updateError(error.localizedDescription)
+        }
+    }
+
+    private func backupAndResetStore() {
+        let folder = Self.storeFolder()
+        do {
+            _ = try StoreRecovery.backupCorruptedStore(in: folder)
+            let store = try Store(folder: folder)
+            completeRecovery(with: store, recoveredFromBackup: true)
+        } catch {
+            NSLog("Pano: backup and reset failed: \(error)")
+            storeError?.updateStatus(PanoL10n.backupFailedMessage(error.localizedDescription))
+        }
+    }
+
+    private func completeRecovery(with store: Store, recoveredFromBackup: Bool) {
+        storeError?.close()
+        storeError = nil
+        if let statusItem {
+            NSStatusBar.system.removeStatusItem(statusItem)
+            self.statusItem = nil
+        }
+        finishLaunching(with: store)
+        if recoveredFromBackup {
+            model?.showStatusMessage(PanoL10n.string("storeError.recoveredStatus"))
+        }
+    }
+
+    @objc private func showRecoveryWindow() {
+        storeError?.show()
+    }
+
+    @objc private func revealStoreFolder() {
+        let folder = Self.storeFolder()
+        if FileManager.default.fileExists(atPath: folder.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([folder])
+        } else {
+            NSWorkspace.shared.open(folder.deletingLastPathComponent())
+        }
+    }
+
+    private func setUpErrorStatusItem() {
+        if statusItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            item.button?.image = NSImage(named: "MenuBarIcon")
+            item.button?.image?.accessibilityDescription = PanoL10n.string("storeError.menu.tooltip")
+            statusItem = item
+        }
+        statusItem?.button?.appearsDisabled = true
+        statusItem?.button?.toolTip = PanoL10n.string("storeError.menu.tooltip")
+        statusItem?.menu = buildErrorMenu()
+    }
+
+    private func buildErrorMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(
+            withTitle: PanoL10n.string("storeError.menu.showRecovery"),
+            action: #selector(showRecoveryWindow),
+            keyEquivalent: ""
+        ).target = self
+        menu.addItem(
+            withTitle: PanoL10n.string("storeError.menu.revealFolder"),
+            action: #selector(revealStoreFolder),
+            keyEquivalent: ""
+        ).target = self
+        menu.addItem(.separator())
+        menu.addItem(
+            withTitle: PanoL10n.string("storeError.menu.quit"),
+            action: #selector(NSApplication.terminate(_:)),
+            keyEquivalent: "q"
+        )
+        return menu
+    }
+
+    private func finishLaunching(with store: Store) {
         self.store = store
         #if DEBUG
             if ProcessInfo.processInfo.environment["PANO_SEED"] == "1" { Task { try? await DemoSeed.run(store) } }
@@ -395,30 +509,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func clearRecent(seconds: TimeInterval) {
+        guard let store else { return }
         let cutoff = Date().addingTimeInterval(-seconds)
         Task { @MainActor in
-            _ = try? await store?.clearHistory(since: cutoff)
+            await model?.flushPendingDelete()
+            let count = (try? await store.countRecentUnpinned(since: cutoff)) ?? 0
+            guard count > 0 else {
+                let emptyAlert = NSAlert()
+                emptyAlert.messageText = PanoL10n.string("alert.clearRecent.empty.title")
+                emptyAlert.informativeText = PanoL10n.string("alert.clearRecent.empty.message")
+                emptyAlert.alertStyle = .informational
+                emptyAlert.addButton(withTitle: PanoL10n.string("action.ok"))
+                NSApp.activate()
+                _ = emptyAlert.runModal()
+                return
+            }
+            let alert = NSAlert()
+            alert.messageText = PanoL10n.clearRecentTitle(seconds: seconds)
+            alert.informativeText = PanoL10n.clearRecentMessage(count: count)
+            alert.alertStyle = .warning
+            alert.addButton(withTitle: PanoL10n.string("action.clear"))
+            alert.addButton(withTitle: PanoL10n.string("action.cancel"))
+            NSApp.activate()
+            guard alert.runModal() == .alertFirstButtonReturn else { return }
+            let deleted = (try? await store.clearHistory(since: cutoff)) ?? 0
             PreviewCache.shared.clearAll()
             model?.reload(refreshChrome: true)
+            reportClearedCount(deleted)
         }
     }
 
     @objc private func clearHistory() {
+        guard let store else { return }
         let alert = NSAlert()
-        alert.messageText = String(localized: "Clear clipboard history?")
-        alert.informativeText = String(
-            localized: "This deletes all unpinned items. Pinned items are kept. This cannot be undone."
-        )
+        alert.messageText = PanoL10n.string("alert.clearAll.title")
+        alert.informativeText = PanoL10n.string("alert.clearAll.message")
         alert.alertStyle = .warning
-        alert.addButton(withTitle: String(localized: "Clear"))
-        alert.addButton(withTitle: String(localized: "Cancel"))
-        NSApp.activate(ignoringOtherApps: true)
+        alert.addButton(withTitle: PanoL10n.string("action.clear"))
+        alert.addButton(withTitle: PanoL10n.string("action.cancel"))
+        NSApp.activate()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         Task { @MainActor in
-            _ = try? await store?.clearHistory()
+            await model?.flushPendingDelete()
+            let deleted = (try? await store.clearHistory()) ?? 0
             PreviewCache.shared.clearAll()
             model?.reload(refreshChrome: true)
+            reportClearedCount(deleted)
         }
+    }
+
+    private func reportClearedCount(_ deleted: Int) {
+        let message = PanoL10n.removedClipsMessage(count: deleted)
+        model?.showStatusMessage(message)
+        settings?.showCleanupStatus(message)
     }
 
     private func toggle() {

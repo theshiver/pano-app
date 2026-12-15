@@ -103,6 +103,12 @@ final class PanelController: NSObject, NSWindowDelegate {
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self, self.panel.isVisible else { return event }
                 let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "z" {
+                    if self.model?.undoLastDelete() == true {
+                        return nil
+                    }
+                    return event
+                }
                 switch event.keyCode {
                 case 43 where modifiers == .command:  // ⌘,
                     self.model?.openSettings()

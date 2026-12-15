@@ -68,12 +68,34 @@ public final class PanelModel {
         supportsAutoPaste && (prefs?.autoPaste == true) && (isAccessibilityTrusted?() ?? false)
     }
 
+    public struct PendingDelete: Sendable {
+        public let item: ClipListItem
+        public let previousIndex: Int
+        public let wasSelected: Bool
+    }
+
+    public private(set) var pendingDelete: PendingDelete?
+    public var hasPendingDelete: Bool { pendingDelete != nil }
+    public var undoTimeout: Duration = .seconds(6)
+    public private(set) var statusMessage: String?
+    public var confirmPinnedDelete: (@MainActor (ClipListItem) -> Bool)?
+
     public private(set) var focusRequests = 0
     public func requestSearchFocus() { focusRequests += 1 }
 
     private let store: Store
     private let actions: PanelActions
     private var reloadTask: Task<Void, Never>?
+    private var pendingDeleteTask: Task<Void, Never>?
+    private var commitDeleteTask: Task<Void, Never>?
+    private var committingDeleteIds: Set<Int64> = []
+    private var statusMessageTask: Task<Void, Never>?
+
+    private var hiddenDeleteIds: Set<Int64> {
+        var ids = committingDeleteIds
+        if let id = pendingDelete?.item.id { ids.insert(id) }
+        return ids
+    }
 
     public init(store: Store, actions: PanelActions) {
         self.store = store
@@ -113,15 +135,17 @@ public final class PanelModel {
                 async let bytes = await store.storageBytes()
                 let result = await fetch(appId.map { "app:\($0) " + searchText } ?? searchText, pinboardId: boardId)
                 guard !Task.isCancelled else { return }
-                items = result
+                let hidden = hiddenDeleteIds
+                items = hidden.isEmpty ? result : result.filter { !hidden.contains($0.id) }
                 apps = await rail
                 pinboards = await boards
-                totalCount = await total
+                totalCount = max(0, (await total) - hidden.count)
                 storageBytes = await bytes
             } else {
                 let result = await fetch(appId.map { "app:\($0) " + searchText } ?? searchText, pinboardId: boardId)
                 guard !Task.isCancelled else { return }
-                items = result
+                let hidden = hiddenDeleteIds
+                items = hidden.isEmpty ? result : result.filter { !hidden.contains($0.id) }
             }
             if let appId, !apps.contains(where: { $0.id == appId }) { selectedAppId = nil }
             if selectTop || selectedId == nil || !items.contains(where: { $0.id == selectedId }) {
@@ -392,26 +416,123 @@ public final class PanelModel {
 
     public func deleteSelected() {
         guard let id = selectedId else { return }
-        let index = items.firstIndex { $0.id == id } ?? 0
+        deleteItem(id)
+    }
+
+    public func deleteItem(_ id: Int64) {
+        if let boardId = selectedPinboardId {
+            advanceSelectionIfNeeded(for: id)
+            PreviewCache.shared.invalidate(id: id)
+            Task {
+                try? await store.removeFromPinboard(clipId: id, pinboardId: boardId)
+                reload(refreshChrome: true)
+            }
+            return
+        }
+
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        let item = items[index]
+        if item.isPinned {
+            let confirmed = confirmPinnedDelete?(item) ?? Self.defaultConfirmPinnedDelete(item)
+            guard confirmed else { return }
+        }
+
+        let wasSelected = selectedId == id
+        advanceSelectionIfNeeded(for: id)
+        stageDelete(item: item, previousIndex: index, wasSelected: wasSelected)
+    }
+
+    @discardableResult
+    public func undoLastDelete() -> Bool {
+        guard let pending = pendingDelete else { return false }
+        pendingDeleteTask?.cancel()
+        pendingDeleteTask = nil
+        pendingDelete = nil
+
+        let insertIndex = min(pending.previousIndex, items.count)
+        if !items.contains(where: { $0.id == pending.item.id }) {
+            items.insert(pending.item, at: insertIndex)
+        }
+        totalCount += 1
+        selectedId = pending.item.id
+        PanoL10n.announceAccessibility(PanoL10n.string("status.clipRestored"))
+        reload(refreshChrome: true)
+        return true
+    }
+
+    public func flushPendingDelete() async {
+        pendingDeleteTask?.cancel()
+        pendingDeleteTask = nil
+        if let pending = pendingDelete {
+            pendingDelete = nil
+            enqueueCommit(id: pending.item.id)
+        }
+        await commitDeleteTask?.value
+    }
+
+    public func showStatusMessage(_ message: String, duration: Duration = .seconds(4)) {
+        statusMessageTask?.cancel()
+        statusMessage = message
+        PanoL10n.announceAccessibility(message)
+        statusMessageTask = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled else { return }
+            self?.statusMessage = nil
+        }
+    }
+
+    private func advanceSelectionIfNeeded(for id: Int64) {
+        guard selectedId == id, let index = items.firstIndex(where: { $0.id == id }) else { return }
         let nextId =
             items.indices.contains(index + 1)
             ? items[index + 1].id
             : (index > 0 ? items[index - 1].id : nil)
         selectedId = nextId
-        deleteItem(id)
     }
 
-    public func deleteItem(_ id: Int64) {
-        PreviewCache.shared.invalidate(id: id)
-        let boardId = selectedPinboardId
-        Task {
-            if let boardId {
-                try? await store.removeFromPinboard(clipId: id, pinboardId: boardId)
-            } else {
-                try? await store.delete(id: id)
-            }
-            reload(refreshChrome: true)
+    private func stageDelete(item: ClipListItem, previousIndex: Int, wasSelected: Bool) {
+        if let superseded = pendingDelete {
+            pendingDeleteTask?.cancel()
+            pendingDeleteTask = nil
+            pendingDelete = nil
+            enqueueCommit(id: superseded.item.id)
         }
+
+        pendingDelete = PendingDelete(item: item, previousIndex: previousIndex, wasSelected: wasSelected)
+        items.removeAll { $0.id == item.id }
+        totalCount = max(0, totalCount - 1)
+        PanoL10n.announceAccessibility(PanoL10n.string("accessibility.undoBanner"))
+
+        let timeout = undoTimeout
+        pendingDeleteTask = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            await self?.flushPendingDelete()
+        }
+    }
+
+    private func enqueueCommit(id: Int64) {
+        committingDeleteIds.insert(id)
+        let previousCommit = commitDeleteTask
+        commitDeleteTask = Task { [weak self] in
+            await previousCommit?.value
+            guard let self else { return }
+            PreviewCache.shared.invalidate(id: id)
+            try? await self.store.delete(id: id)
+            self.committingDeleteIds.remove(id)
+            self.reload(refreshChrome: true)
+        }
+    }
+
+    private static func defaultConfirmPinnedDelete(_ item: ClipListItem) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = PanoL10n.string("alert.deletePinned.title")
+        alert.informativeText = PanoL10n.string("alert.deletePinned.message")
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: PanoL10n.string("action.delete"))
+        alert.addButton(withTitle: PanoL10n.string("action.cancel"))
+        NSApp?.activate()
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     public func close() {

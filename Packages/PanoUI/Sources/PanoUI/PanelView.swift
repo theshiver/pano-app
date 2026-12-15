@@ -39,6 +39,9 @@ public struct PanelView: View {
                 shown: model.items.count, total: model.totalCount, bytes: model.storageBytes,
                 filtered: model.selectedAppId != nil || model.selectedPinboardId != nil
                     || !model.query.trimmingCharacters(in: .whitespaces).isEmpty,
+                hasPendingDelete: model.hasPendingDelete,
+                statusMessage: model.statusMessage,
+                onUndo: { _ = model.undoLastDelete() },
                 updateVersion: model.update?.badgeVersion,
                 openUpdates: model.openUpdates,
                 dismissUpdate: {

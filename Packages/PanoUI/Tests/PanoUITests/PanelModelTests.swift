@@ -180,3 +180,125 @@ private func text(_ s: String) -> ClipCapture {
         ) == "⌘↩"
     )
 }
+
+@MainActor
+@Test func deletingUnpinnedClipStagesAndUndoRestoresClipAndBlob() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let big = Data(count: ClipContent.inlineThreshold + 16)
+    let now = Date()
+    try await store.insert(text("older"), now: now)
+    let imageId = try await store.insert(
+        ClipCapture(kind: .image, content: "screenshot", representations: [.init(uti: "public.png", data: big)]),
+        now: now.addingTimeInterval(10)
+    )
+    let blobName = try #require(try await store.contents(of: imageId).first?.blobPath)
+    let blobURL = folder.appendingPathComponent("Blobs").appendingPathComponent(blobName)
+    #expect(FileManager.default.fileExists(atPath: blobURL.path))
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.items.map(\.id).first == imageId)
+    #expect(model.selectedId == imageId)
+
+    model.deleteSelected()
+    #expect(model.hasPendingDelete)
+    #expect(!model.items.contains { $0.id == imageId })
+    // Not yet deleted from disk while staged.
+    #expect(try await store.count() == 2)
+    #expect(FileManager.default.fileExists(atPath: blobURL.path))
+
+    let undone = model.undoLastDelete()
+    #expect(undone)
+    #expect(!model.hasPendingDelete)
+    #expect(model.items.first?.id == imageId)
+    #expect(model.selectedId == imageId)
+    #expect(try await store.count() == 2)
+    #expect(FileManager.default.fileExists(atPath: blobURL.path))
+}
+
+@MainActor
+@Test func flushingPendingDeleteCommitsToStoreAndRemovesBlob() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let big = Data(count: ClipContent.inlineThreshold + 16)
+    let imageId = try await store.insert(
+        ClipCapture(kind: .image, content: "screenshot", representations: [.init(uti: "public.png", data: big)])
+    )
+    let blobName = try #require(try await store.contents(of: imageId).first?.blobPath)
+    let blobURL = folder.appendingPathComponent("Blobs").appendingPathComponent(blobName)
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+    model.deleteSelected()
+    #expect(model.hasPendingDelete)
+    #expect(FileManager.default.fileExists(atPath: blobURL.path))
+
+    await model.flushPendingDelete()
+    #expect(!model.hasPendingDelete)
+    #expect(try await store.count() == 0)
+    #expect(!FileManager.default.fileExists(atPath: blobURL.path))
+}
+
+@MainActor
+@Test func deletingPinnedClipRequiresConfirmation() async throws {
+    let (model, store, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let pinnedId = try await store.insert(text("important"))
+    try await store.setPinned(true, id: pinnedId)
+
+    model.activate()
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(model.selectedId == pinnedId)
+
+    var promptCount = 0
+    model.confirmPinnedDelete = { _ in
+        promptCount += 1
+        return false
+    }
+    model.deleteSelected()
+    #expect(promptCount == 1)
+    #expect(!model.hasPendingDelete)
+    #expect(model.items.map(\.id) == [pinnedId])
+    #expect(model.selectedId == pinnedId)
+
+    model.confirmPinnedDelete = { _ in
+        promptCount += 1
+        return true
+    }
+    model.deleteSelected()
+    #expect(promptCount == 2)
+    #expect(model.hasPendingDelete)
+    #expect(model.items.isEmpty)
+}
+
+@Test func englishAndTurkishLocalizationsHaveAllRequiredKeys() throws {
+    let enPath = try #require(PanoL10n.bundle.path(forResource: "en", ofType: "lproj"))
+    let trPath = try #require(PanoL10n.bundle.path(forResource: "tr", ofType: "lproj"))
+    let enBundle = try #require(Bundle(path: enPath))
+    let trBundle = try #require(Bundle(path: trPath))
+
+    let requiredKeys = [
+        "status.clipDeleted",
+        "action.undo",
+        "alert.deletePinned.title",
+        "alert.deletePinboard.title",
+        "alert.clearRecent15m.title",
+        "alert.clearRecent1h.title",
+        "storeError.title",
+        "storeError.action.retry",
+        "storeError.action.revealFolder",
+        "storeError.action.backupAndReset",
+        "storeError.action.quit",
+    ]
+    for key in requiredKeys {
+        let enValue = enBundle.localizedString(forKey: key, value: "__MISSING__", table: nil)
+        let trValue = trBundle.localizedString(forKey: key, value: "__MISSING__", table: nil)
+        #expect(enValue != "__MISSING__")
+        #expect(trValue != "__MISSING__")
+        #expect(enValue != trValue)
+    }
+}

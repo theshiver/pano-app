@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct StatusBar: View {
@@ -5,22 +6,53 @@ struct StatusBar: View {
     let total: Int
     let bytes: Int64
     let filtered: Bool
+    let hasPendingDelete: Bool
+    let statusMessage: String?
+    let onUndo: () -> Void
     let updateVersion: String?
     let openUpdates: () -> Void
     let dismissUpdate: () -> Void
     let openSettings: () -> Void
     @Environment(\.colorScheme) private var scheme
 
+    private var reduceMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
     var body: some View {
         HStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Text(filtered ? "\(shown.formatted()) of \(total.formatted()) items" : "\(total.formatted()) items")
-                Spacer()
-                Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+            if hasPendingDelete {
+                undoBanner
+                    .transition(reduceMotion ? .identity : .opacity)
+            } else if let statusMessage {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.accent)
+                        .accessibilityHidden(true)
+                    Text(statusMessage)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(statusMessage)
+                .transition(reduceMotion ? .identity : .opacity)
+            } else {
+                HStack(spacing: 8) {
+                    Text(
+                        filtered
+                            ? "\(shown.formatted()) of \(total.formatted()) items"
+                            : "\(total.formatted()) items"
+                    )
+                    Spacer()
+                    Text(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
+                }
+                .accessibilityElement(children: .combine)
+                .transition(reduceMotion ? .identity : .opacity)
             }
-            .accessibilityElement(children: .combine)
 
-            if let updateVersion {
+            if !hasPendingDelete, let updateVersion {
                 Button(action: openUpdates) {
                     HStack(spacing: 3) {
                         Image(systemName: "arrow.up.circle.fill")
@@ -63,7 +95,45 @@ struct StatusBar: View {
         .frame(height: Theme.statusHeight)
         .frame(maxWidth: .infinity)
         .background(.ultraThinMaterial)
+        .animation(reduceMotion ? .linear(duration: 0) : .easeInOut(duration: 0.15), value: hasPendingDelete)
+        .animation(reduceMotion ? .linear(duration: 0) : .easeInOut(duration: 0.15), value: statusMessage)
         .contentShape(Rectangle())
         .gesture(WindowDragGesture())
+    }
+
+    private var undoBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "arrow.uturn.backward.circle.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(Theme.accent)
+                .accessibilityHidden(true)
+            Text(PanoL10n.string("status.clipDeleted"))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Button(action: onUndo) {
+                HStack(spacing: 4) {
+                    Text(PanoL10n.string("action.undo"))
+                        .fontWeight(.semibold)
+                    Text("⌘Z")
+                        .opacity(0.75)
+                }
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(
+                    Capsule()
+                        .fill(Theme.accent.opacity(scheme == .dark ? 0.22 : 0.14))
+                )
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .pointer()
+            .help(PanoL10n.string("status.undoHelp"))
+            .accessibilityLabel(PanoL10n.string("accessibility.undoDelete"))
+            .accessibilityHint(PanoL10n.string("accessibility.undoDeleteHint"))
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(PanoL10n.string("accessibility.undoBanner"))
     }
 }

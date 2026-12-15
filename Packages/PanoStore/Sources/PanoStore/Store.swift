@@ -304,6 +304,20 @@ public actor Store {
         return deleted
     }
 
+    /// Counts unpinned clips not on any pinboard that were last seen at or after `cutoff`.
+    public func countRecentUnpinned(since cutoff: Date) throws -> Int {
+        try dbQueue.read { db in
+            try Int.fetchOne(
+                db,
+                sql: """
+                    SELECT COUNT(*) FROM clip WHERE last_seen_at >= ? AND is_pinned = 0
+                    AND id NOT IN (SELECT clip_id FROM pinboard_clip)
+                    """,
+                arguments: [cutoff]
+            ) ?? 0
+        }
+    }
+
     @discardableResult
     public func clearHistory(since cutoff: Date) throws -> Int {
         let (deleted, blobs) = try dbQueue.write { db -> (Int, [String]) in

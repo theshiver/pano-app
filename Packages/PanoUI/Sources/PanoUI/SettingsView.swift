@@ -288,6 +288,19 @@ public struct SettingsView: View {
                     Button("Clear Last Hour", action: onClearLastHour).pointer()
                     Button("Clear All Unpinned…", role: .destructive, action: onClearAllHistory).pointer()
                 }
+                if let message = navigation.cleanupStatusMessage {
+                    HStack(spacing: 6) {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(Theme.accent)
+                            .accessibilityHidden(true)
+                        Text(message)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(message)
+                }
                 Button("Reset inline tips & copy hint") {
                     prefs.copyHintDismissed = false
                     prefs.ocrTipDismissed = false

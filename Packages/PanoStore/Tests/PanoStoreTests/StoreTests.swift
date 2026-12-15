@@ -277,3 +277,52 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     let contents = Set(try await store.recent().compactMap(\.content))
     #expect(contents == ["old", "pinned recent"])
 }
+
+@Test func countRecentUnpinnedExcludesPinnedAndPinboardClips() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date()
+    let twoHoursAgo = now.addingTimeInterval(-7200)
+    let tenMinsAgo = now.addingTimeInterval(-600)
+
+    try await store.insert(text("old unpinned"), now: twoHoursAgo)
+    try await store.insert(text("recent unpinned 1"), now: tenMinsAgo)
+    try await store.insert(text("recent unpinned 2"), now: tenMinsAgo.addingTimeInterval(30))
+
+    let pinnedRecent = try await store.insert(text("recent pinned"), now: tenMinsAgo)
+    try await store.setPinned(true, id: pinnedRecent)
+
+    let boardClip = try await store.insert(text("recent on board"), now: tenMinsAgo)
+    let boardId = try await store.createPinboard(name: "Keep", colour: "#2A6DF0", icon: "pin")
+    try await store.addToPinboard(clipId: boardClip, pinboardId: boardId)
+
+    let count = try await store.countRecentUnpinned(since: now.addingTimeInterval(-3600))
+    #expect(count == 2)
+}
+
+@Test func backupCorruptedStoreMovesFilesToTimestampedSiblingFolder() async throws {
+    let root = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("pano-recovery-\(UUID().uuidString)", isDirectory: true)
+    let folder = root.appendingPathComponent("Pano", isDirectory: true)
+    let blobs = folder.appendingPathComponent("Blobs", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+
+    try FileManager.default.createDirectory(at: blobs, withIntermediateDirectories: true)
+    try Data("corrupted".utf8).write(to: folder.appendingPathComponent("pano.sqlite"))
+    try Data("wal".utf8).write(to: folder.appendingPathComponent("pano.sqlite-wal"))
+    try Data("blob".utf8).write(to: blobs.appendingPathComponent("1-0.bin"))
+
+    let backup = try StoreRecovery.backupCorruptedStore(in: folder, now: Date(timeIntervalSince1970: 1_700_000_000))
+    #expect(backup.deletingLastPathComponent().standardizedFileURL == root.standardizedFileURL)
+    #expect(backup.lastPathComponent.hasPrefix("Pano-backup-"))
+    #expect(FileManager.default.fileExists(atPath: backup.appendingPathComponent("pano.sqlite").path))
+    #expect(FileManager.default.fileExists(atPath: backup.appendingPathComponent("pano.sqlite-wal").path))
+    #expect(FileManager.default.fileExists(atPath: backup.appendingPathComponent("Blobs/1-0.bin").path))
+    #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("pano.sqlite").path))
+    #expect(!FileManager.default.fileExists(atPath: blobs.path))
+
+    // A fresh store can now open cleanly in the original folder.
+    let fresh = try Store(folder: folder)
+    #expect(try await fresh.count() == 0)
+}

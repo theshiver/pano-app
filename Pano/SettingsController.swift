@@ -128,6 +128,10 @@ final class SettingsController {
         activateWindow(window)
     }
 
+    func showCleanupStatus(_ message: String) {
+        navigation.showCleanupStatus(message)
+    }
+
     private func activateWindow(_ window: NSWindow) {
         NSRunningApplication.current.activate(options: [.activateAllWindows])
         NSApp.activate()
