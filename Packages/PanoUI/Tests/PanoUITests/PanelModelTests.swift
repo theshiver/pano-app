@@ -9,8 +9,8 @@ import os
 
 @MainActor
 private func makeModel(
-    paste: @escaping @MainActor (Int64, Bool) -> Void = { _, _ in },
-    pasteText: @escaping @MainActor (String, String?) -> Void = { _, _ in }
+    paste: @escaping @Sendable (Int64, Bool) -> Void = { _, _ in },
+    pasteText: @escaping @Sendable (String, String?) -> Void = { _, _ in }
 ) throws -> (PanelModel, Store, URL) {
     let folder = URL(fileURLWithPath: NSTemporaryDirectory())
         .appendingPathComponent("pano-ui-\(UUID().uuidString)", isDirectory: true)
@@ -351,9 +351,9 @@ private func text(_ s: String) -> ClipCapture {
 
 @MainActor
 @Test func pasteSelectedImmediatelyAfterActivatingTransformComputesOnDemand() async throws {
-    var pasted: (text: String, html: String?)?
+    let pasted = OSAllocatedUnfairLock<(text: String, html: String?)?>(initialState: nil)
     let (model, store, folder) = try makeModel(pasteText: { text, html in
-        pasted = (text, html)
+        pasted.withLock { $0 = (text, html) }
     })
     defer { try? FileManager.default.removeItem(at: folder) }
 
@@ -383,8 +383,9 @@ private func text(_ s: String) -> ClipCapture {
     model.toggleTransform("markdown")
     model.pasteSelected(plainText: false)
 
-    #expect(pasted?.text == "Hello\n\nWorld")
-    #expect(pasted?.html == "<h1>Hello</h1><p><strong>World</strong></p>")
+    let result = pasted.withLock { $0 }
+    #expect(result?.text == "Hello\n\nWorld")
+    #expect(result?.html == "<h1>Hello</h1><p><strong>World</strong></p>")
 }
 
 @MainActor
