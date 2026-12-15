@@ -12,7 +12,8 @@ final class SettingsController {
     private let isAccessibilityTrusted: () -> Bool
     private let onOpenAccessibilitySettings: () -> Void
     private let onRevealAppInFinder: () -> Void
-    private let onHotKeyChanged: () -> Void
+    private let hotKeyWarning: () -> String?
+    private let onHotKeyChanged: (_ code: UInt32, _ modifiers: UInt32, _ display: String) -> String?
     private let onExclusionsChanged: () -> Void
     private let onOCRChanged: (Bool) -> Void
     private let onMenuBarIconChanged: (Bool) -> Void
@@ -37,7 +38,8 @@ final class SettingsController {
         isAccessibilityTrusted: @escaping () -> Bool,
         onOpenAccessibilitySettings: @escaping () -> Void,
         onRevealAppInFinder: @escaping () -> Void,
-        onHotKeyChanged: @escaping () -> Void,
+        hotKeyWarning: @escaping () -> String?,
+        onHotKeyChanged: @escaping (_ code: UInt32, _ modifiers: UInt32, _ display: String) -> String?,
         onExclusionsChanged: @escaping () -> Void,
         onOCRChanged: @escaping (Bool) -> Void,
         onMenuBarIconChanged: @escaping (Bool) -> Void,
@@ -56,6 +58,7 @@ final class SettingsController {
         self.isAccessibilityTrusted = isAccessibilityTrusted
         self.onOpenAccessibilitySettings = onOpenAccessibilitySettings
         self.onRevealAppInFinder = onRevealAppInFinder
+        self.hotKeyWarning = hotKeyWarning
         self.onHotKeyChanged = onHotKeyChanged
         self.onExclusionsChanged = onExclusionsChanged
         self.onOCRChanged = onOCRChanged
@@ -112,7 +115,10 @@ final class SettingsController {
                     }
                 },
                 onLaunchAtLoginChanged: { Self.setLaunchAtLogin($0) },
+                currentLaunchAtLoginStatus: { Self.currentLaunchAtLoginStatus() },
+                onOpenLoginItemsSettings: { SMAppService.openSystemSettingsLoginItems() },
                 onMenuBarIconChanged: onMenuBarIconChanged,
+                hotKeyWarning: hotKeyWarning,
                 onHotKeyChanged: onHotKeyChanged,
                 onOCRChanged: onOCRChanged,
                 onMaskSecretsChanged: onMaskSecretsChanged,
@@ -174,15 +180,68 @@ final class SettingsController {
         }
     }
 
-    private static func setLaunchAtLogin(_ enabled: Bool) {
+    private static func currentLaunchAtLoginStatus() -> LaunchAtLoginResult {
+        switch SMAppService.mainApp.status {
+        case .enabled:
+            return LaunchAtLoginResult(isEnabled: true)
+        case .requiresApproval:
+            return LaunchAtLoginResult(
+                isEnabled: false,
+                message: String(
+                    localized:
+                        "Allow Pano in System Settings → General → Login Items & Extensions to launch at login."
+                ),
+                requiresApproval: true
+            )
+        case .notRegistered, .notFound:
+            return LaunchAtLoginResult(isEnabled: false)
+        @unknown default:
+            return LaunchAtLoginResult(isEnabled: false)
+        }
+    }
+
+    private static func setLaunchAtLogin(_ enabled: Bool) -> LaunchAtLoginResult {
+        let service = SMAppService.mainApp
         do {
             if enabled {
-                try SMAppService.mainApp.register()
+                try service.register()
             } else {
-                try SMAppService.mainApp.unregister()
+                try service.unregister()
             }
         } catch {
             NSLog("Pano: launch-at-login \(enabled ? "register" : "unregister") failed: \(error)")
+            let status = service.status
+            if status == .requiresApproval {
+                return LaunchAtLoginResult(
+                    isEnabled: false,
+                    message: String(
+                        localized:
+                            "Allow Pano in System Settings → General → Login Items & Extensions to launch at login."
+                    ),
+                    requiresApproval: true
+                )
+            }
+            return LaunchAtLoginResult(
+                isEnabled: status == .enabled,
+                message: String(
+                    localized:
+                        "macOS could not update Login Items. Check System Settings → General → Login Items & Extensions."
+                ),
+                requiresApproval: false
+            )
         }
+
+        let current = currentLaunchAtLoginStatus()
+        if enabled, !current.isEnabled, current.message == nil {
+            return LaunchAtLoginResult(
+                isEnabled: false,
+                message: String(
+                    localized:
+                        "macOS could not enable Launch at Login. Check System Settings → General → Login Items & Extensions."
+                ),
+                requiresApproval: false
+            )
+        }
+        return current
     }
 }

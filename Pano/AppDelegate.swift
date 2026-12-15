@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var prefs: Preferences?
     private var sweepTask: Task<Void, Never>?
     private var isPaused = false
+    private var hotKeyFailureMessage: String?
 
     #if DIRECT_DISTRIBUTION
         private var updateService: UpdateService?
@@ -28,13 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let store: Store
-        do {
-            store = try Store(folder: Self.storeFolder())
-        } catch {
-            NSLog("Pano: failed to open store: \(error)")
-            return
-        }
+        guard let store = openStoreWithRecovery(folder: Self.storeFolder()) else { return }
         self.store = store
         #if DEBUG
             if ProcessInfo.processInfo.environment["PANO_SEED"] == "1" { Task { try? await DemoSeed.run(store) } }
@@ -97,6 +92,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             openUpdates: { [weak self] in
                 Task { @MainActor in self?.openUpdates() }
+            },
+            resumeCapture: { [weak self] in
+                Task { @MainActor in self?.setCapturePaused(false) }
+            },
+            openPasteboardSettings: { [weak self] in
+                Task { @MainActor in self?.openPasteboardSettings() }
+            },
+            onActivate: { [weak self] in
+                Task { @MainActor in self?.refreshPasteboardAccess() }
             }
         )
         #if DIRECT_DISTRIBUTION
@@ -119,7 +123,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
         model.onOCRChanged = { [weak self] enabled in Task { await self?.engine?.setOCREnabled(enabled) } }
         self.model = model
+        model.isCapturePaused = isPaused
         panel.setContent(PanelView(model: model), model: model)
+        refreshPasteboardAccess()
 
         installHotKey()
         setUpStatusItem(visible: prefs.showMenuBarIcon)
@@ -159,9 +165,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             isAccessibilityTrusted: isTrusted,
             onOpenAccessibilitySettings: openAccessibility,
             onRevealAppInFinder: revealApp,
-            onHotKeyChanged: { [weak self] in
-                self?.installHotKey()
-                self?.refreshStatusItem()
+            hotKeyWarning: { [weak self] in self?.hotKeyFailureMessage },
+            onHotKeyChanged: { [weak self] code, modifiers, display in
+                self?.updateHotKey(code: code, modifiers: modifiers, display: display)
             },
             onExclusionsChanged: { [weak self] in self?.reloadExclusions() },
             onOCRChanged: { [weak self] enabled in
@@ -192,8 +198,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         PasteService.write(payload)
         ReviewPrompt.recordCopy(prefs: prefs)
         #if DIRECT_DISTRIBUTION
-            let pasted = await AutoPasteService.pasteAfterHide(auto: prefs.autoPaste)
-            if !pasted { hint.showIfNeeded() }
+            switch await AutoPasteService.pasteAfterHide(auto: prefs.autoPaste) {
+            case .pasted:
+                hint.resetAutoPasteNoticeThrottle()
+            case .missingAccessibilityTrust:
+                hint.showAutoPastePermissionNotice {
+                    AutoPasteService.openSettingsPane()
+                }
+            case .disabled:
+                hint.showIfNeeded()
+            }
         #else
             hint.showIfNeeded()
         #endif
@@ -217,9 +231,136 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func installHotKey() {
         guard let prefs else { return }
-        hotKey = GlobalHotKey(keyCode: prefs.hotKeyCode, modifiers: prefs.hotKeyModifiers) { [weak self] in
-            Task { @MainActor in self?.toggle() }
+        do {
+            hotKey = try GlobalHotKey(keyCode: prefs.hotKeyCode, modifiers: prefs.hotKeyModifiers) { [weak self] in
+                Task { @MainActor in self?.toggle() }
+            }
+            hotKeyFailureMessage = nil
+        } catch {
+            hotKey = nil
+            hotKeyFailureMessage = error.localizedDescription
+            NSLog("Pano: failed to register hotkey: \(error)")
         }
+    }
+
+    private func updateHotKey(code: UInt32, modifiers: UInt32, display: String) -> String? {
+        guard let prefs else { return nil }
+        if hotKey != nil, prefs.hotKeyCode == code, prefs.hotKeyModifiers == modifiers {
+            prefs.hotKeyDisplay = display
+            hotKeyFailureMessage = nil
+            refreshStatusItem()
+            return nil
+        }
+        do {
+            let registered = try GlobalHotKey(keyCode: code, modifiers: modifiers) { [weak self] in
+                Task { @MainActor in self?.toggle() }
+            }
+            hotKey = registered
+            prefs.hotKeyCode = code
+            prefs.hotKeyModifiers = modifiers
+            prefs.hotKeyDisplay = display
+            hotKeyFailureMessage = nil
+            refreshStatusItem()
+            return nil
+        } catch {
+            NSLog("Pano: failed to register hotkey \(display): \(error)")
+            return error.localizedDescription
+        }
+    }
+
+    private func refreshPasteboardAccess() {
+        Task { [weak self] in
+            let status = await CaptureEngine.checkPasteboardAccess()
+            await MainActor.run {
+                self?.model?.pasteboardAccess = status
+            }
+        }
+    }
+
+    private func openPasteboardSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    // MARK: Startup database recovery
+
+    private enum StoreRecoveryChoice {
+        case openFolder
+        case resetDatabase
+        case quit
+    }
+
+    private func openStoreWithRecovery(folder: URL) -> Store? {
+        while true {
+            do {
+                return try Store(folder: folder)
+            } catch {
+                NSLog("Pano: failed to open store: \(error)")
+                switch presentStoreRecoveryAlert(error: error, folder: folder) {
+                case .openFolder:
+                    let target =
+                        FileManager.default.fileExists(atPath: folder.path)
+                        ? folder
+                        : folder.deletingLastPathComponent()
+                    NSWorkspace.shared.open(target)
+                case .resetDatabase:
+                    guard confirmDatabaseReset(folder: folder) else { continue }
+                    do {
+                        _ = try Store.backupDatabaseFiles(in: folder)
+                    } catch {
+                        NSLog("Pano: failed to back up database: \(error)")
+                        presentBackupFailureAlert(error: error)
+                    }
+                case .quit:
+                    NSApp.terminate(nil)
+                    return nil
+                }
+            }
+        }
+    }
+
+    private func presentStoreRecoveryAlert(error: Error, folder: URL) -> StoreRecoveryChoice {
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = String(localized: "Pano could not open its database")
+        alert.informativeText = String(
+            localized:
+                "Your clipboard history at \(folder.path) could not be opened (\(error.localizedDescription)). Open the folder in Finder to inspect permissions, back up and reset the database, or quit Pano."
+        )
+        alert.addButton(withTitle: String(localized: "Open Folder in Finder"))
+        alert.addButton(withTitle: String(localized: "Reset Database…"))
+        alert.addButton(withTitle: String(localized: "Quit Pano"))
+        NSApp.activate(ignoringOtherApps: true)
+        switch alert.runModal() {
+        case .alertFirstButtonReturn: return .openFolder
+        case .alertSecondButtonReturn: return .resetDatabase
+        default: return .quit
+        }
+    }
+
+    private func confirmDatabaseReset(folder: URL) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Back up and reset database?")
+        alert.informativeText = String(
+            localized:
+                "Pano will move pano.sqlite and its journal files into a timestamped backup folder inside \(folder.path), then create a fresh database."
+        )
+        alert.addButton(withTitle: String(localized: "Reset Database"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    private func presentBackupFailureAlert(error: Error) {
+        let alert = NSAlert()
+        alert.alertStyle = .critical
+        alert.messageText = String(localized: "Could not back up database files")
+        alert.informativeText = error.localizedDescription
+        alert.addButton(withTitle: String(localized: "OK"))
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
     }
 
     // MARK: Menu bar
@@ -251,10 +392,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             withTitle: String(localized: "Open Pano"), action: #selector(openPanel), keyEquivalent: ""
         )
         open.target = self
-        if let prefs {
+        if let prefs, hotKey != nil {
             let eq = Self.menuKeyEquivalent(for: prefs.hotKeyCode)
             open.keyEquivalent = eq
             open.keyEquivalentModifierMask = Self.cocoaModifiers(from: prefs.hotKeyModifiers)
+        } else {
+            let warning = menu.addItem(
+                withTitle: String(localized: "Shortcut unavailable — change in Settings…"),
+                action: #selector(openSettings),
+                keyEquivalent: ""
+            )
+            warning.target = self
         }
 
         let pause = menu.addItem(
@@ -382,6 +530,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setCapturePaused(_ paused: Bool) {
         isPaused = paused
+        model?.isCapturePaused = paused
         Task { await engine?.setPaused(paused) }
         refreshStatusItem()
     }

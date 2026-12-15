@@ -63,6 +63,9 @@ public final class PanelModel {
     public var supportsAutoPaste = false
     public var isAccessibilityTrusted: (@MainActor () -> Bool)?
     public var searchDebounce: Duration = .zero
+    public var pasteboardAccess: PasteboardAccessStatus = .alwaysAllow
+    public var isCapturePaused = false
+    public var pasteboardAskBannerDismissed = false
 
     public var autoPasteActive: Bool {
         supportsAutoPaste && (prefs?.autoPaste == true) && (isAccessibilityTrusted?() ?? false)
@@ -85,7 +88,22 @@ public final class PanelModel {
         query = ""
         selectedAppId = nil
         selectedPinboardId = nil
+        actions.onActivate()
         reload(selectTop: true, refreshChrome: true)
+    }
+
+    public func resumeCapture() {
+        isCapturePaused = false
+        actions.resumeCapture()
+    }
+
+    public func openPasteboardSettings() {
+        actions.close()
+        actions.openPasteboardSettings()
+    }
+
+    public func dismissAskBanner() {
+        pasteboardAskBannerDismissed = true
     }
 
     public func reload(selectTop: Bool = false, refreshChrome: Bool = true) {

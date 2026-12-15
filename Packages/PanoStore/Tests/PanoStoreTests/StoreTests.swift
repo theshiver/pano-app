@@ -277,3 +277,24 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     let contents = Set(try await store.recent().compactMap(\.content))
     #expect(contents == ["old", "pinned recent"])
 }
+
+@Test func backupDatabaseFilesMovesSQLiteAndSidecarsAndAllowsReopen() async throws {
+    let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("pano-backup-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    for name in ["pano.sqlite", "pano.sqlite-wal", "pano.sqlite-shm"] {
+        try Data("corrupt".utf8).write(to: folder.appendingPathComponent(name))
+    }
+
+    let backup = try Store.backupDatabaseFiles(in: folder, now: Date(timeIntervalSince1970: 1_700_000_000))
+    let fm = FileManager.default
+    for name in ["pano.sqlite", "pano.sqlite-wal", "pano.sqlite-shm"] {
+        #expect(!fm.fileExists(atPath: folder.appendingPathComponent(name).path))
+        #expect(fm.fileExists(atPath: backup.appendingPathComponent(name).path))
+    }
+
+    let reopened = try Store(folder: folder)
+    #expect(try await reopened.count() == 0)
+}

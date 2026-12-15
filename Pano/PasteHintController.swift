@@ -12,9 +12,15 @@ final class PasteHintController {
     private let prefs: Preferences
     private var panel: NSPanel?
     private var hideTask: Task<Void, Never>?
+    #if DIRECT_DISTRIBUTION
+        private var hasShownAutoPasteNotice = false
+    #endif
 
     /// Long enough to read a sentence and reach the link.
     private static let visible = Duration.seconds(4)
+    #if DIRECT_DISTRIBUTION
+        private static let permissionNoticeVisible = Duration.seconds(6)
+    #endif
 
     init(prefs: Preferences) { self.prefs = prefs }
 
@@ -37,12 +43,48 @@ final class PasteHintController {
         show()
     }
 
+    #if DIRECT_DISTRIBUTION
+        func resetAutoPasteNoticeThrottle() {
+            hasShownAutoPasteNotice = false
+        }
+
+        /// Shown in Direct builds when auto-paste is enabled but Accessibility trust is missing,
+        /// even if the standard copy hint was dismissed. Throttled to once per launch until trust
+        /// is restored.
+        func showAutoPastePermissionNotice(onOpenSettings: @escaping () -> Void) {
+            guard !hasShownAutoPasteNotice else {
+                showIfNeeded()
+                return
+            }
+            hasShownAutoPasteNotice = true
+            let view = PasteHintView(
+                symbol: "exclamationmark.triangle.fill",
+                message: String(
+                    localized: "Copied. Auto-paste needs Accessibility permission — press ⌘V to paste now."
+                ),
+                actionTitle: String(localized: "Open System Settings"),
+                actionAccessibilityLabel: String(localized: "Open Accessibility settings in System Settings"),
+                onAction: { [weak self] in
+                    self?.hide()
+                    onOpenSettings()
+                },
+                onDismiss: { [weak self] in
+                    self?.hide()
+                }
+            )
+            present(view: view, duration: Self.permissionNoticeVisible)
+        }
+    #endif
+
     private func show() {
         let view = PasteHintView(onDismiss: { [weak self] in
             self?.prefs.copyHintDismissed = true
             self?.hide()
         })
+        present(view: view, duration: Self.visible)
+    }
 
+    private func present(view: PasteHintView, duration: Duration) {
         let hosting = NSHostingView(rootView: view)
         hosting.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
 
@@ -82,7 +124,7 @@ final class PasteHintController {
 
         hideTask?.cancel()
         hideTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.visible)
+            try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }
             self?.hide()
         }

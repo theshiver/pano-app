@@ -8,34 +8,96 @@ import SwiftUI
 /// Lives in a non-activating panel (`PasteHintController`): the user is about to press ⌘V in their
 /// own app, so this must never take key focus.
 public struct PasteHintView: View {
-    private let onDismiss: () -> Void
+    private enum Mode {
+        case copyHint(onDismiss: () -> Void)
+        case notice(
+            symbol: String,
+            message: String,
+            actionTitle: String,
+            actionAccessibilityLabel: String,
+            onAction: () -> Void,
+            onDismiss: () -> Void
+        )
+    }
+
+    private let mode: Mode
 
     @Environment(\.colorScheme) private var scheme
 
     public static let width: CGFloat = 400
 
     public init(onDismiss: @escaping () -> Void) {
-        self.onDismiss = onDismiss
+        self.mode = .copyHint(onDismiss: onDismiss)
+    }
+
+    public init(
+        symbol: String,
+        message: String,
+        actionTitle: String,
+        actionAccessibilityLabel: String,
+        onAction: @escaping () -> Void,
+        onDismiss: @escaping () -> Void
+    ) {
+        self.mode = .notice(
+            symbol: symbol,
+            message: message,
+            actionTitle: actionTitle,
+            actionAccessibilityLabel: actionAccessibilityLabel,
+            onAction: onAction,
+            onDismiss: onDismiss
+        )
     }
 
     public var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Text("⌘V")
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .frame(width: 38, height: 30)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.quaternary))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.tertiary, lineWidth: 1))
+            switch mode {
+            case .copyHint(let onDismiss):
+                Text("⌘V")
+                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .frame(width: 38, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.quaternary))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.tertiary, lineWidth: 1))
 
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Copied. Press ⌘V to paste it.")
-                    .font(.system(size: 13, weight: .semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                Button("Don't remind me", action: onDismiss)
-                    .buttonStyle(.link)
-                    .foregroundStyle(.secondary)
-                    .font(.system(size: 12))
-                    .pointer()
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Copied. Press ⌘V to paste it.")
+                        .font(.system(size: 13, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Don't remind me", action: onDismiss)
+                        .buttonStyle(.link)
+                        .foregroundStyle(.secondary)
+                        .font(.system(size: 12))
+                        .pointer()
+                }
+            case .notice(
+                let symbol, let message, let actionTitle, let actionAccessibilityLabel, let onAction, let onDismiss
+            ):
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.orange)
+                    .frame(width: 38, height: 30)
+                    .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.orange.opacity(0.14)))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 7) {
+                    Text(message)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        Button(actionTitle, action: onAction)
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                            .tint(Theme.accent)
+                            .pointer()
+                            .accessibilityLabel(actionAccessibilityLabel)
+                        Button(String(localized: "Dismiss", bundle: .module), action: onDismiss)
+                            .buttonStyle(.link)
+                            .foregroundStyle(.secondary)
+                            .font(.system(size: 12))
+                            .pointer()
+                            .accessibilityLabel(String(localized: "Dismiss notice", bundle: .module))
+                    }
+                }
             }
             Spacer(minLength: 0)
         }

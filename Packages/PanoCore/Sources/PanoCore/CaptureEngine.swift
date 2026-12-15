@@ -91,6 +91,49 @@ public actor CaptureEngine {
         return id
     }
 
+    /// Reads `NSPasteboard.general.accessBehavior` off the main thread with a short timeout so a
+    /// stalled pasteboard server never hangs the UI or cooperative thread pool
+    /// (docs/04-permissions.md).
+    public static func checkPasteboardAccess(
+        timeout: Duration = .milliseconds(500)
+    ) async -> PasteboardAccessStatus {
+        await checkPasteboardAccess(timeout: timeout) {
+            Self.mapAccessBehavior(NSPasteboard.general.accessBehavior)
+        }
+    }
+
+    static func checkPasteboardAccess(
+        timeout: Duration = .milliseconds(500),
+        probe: @escaping @Sendable () -> PasteboardAccessStatus
+    ) async -> PasteboardAccessStatus {
+        await withCheckedContinuation { continuation in
+            let gate = PasteboardAccessGate()
+            let finish: @Sendable (PasteboardAccessStatus) -> Void = { status in
+                guard gate.claim() else { return }
+                continuation.resume(returning: status)
+            }
+
+            DispatchQueue.global(qos: .utility).async {
+                finish(probe())
+            }
+
+            Task.detached(priority: .utility) {
+                try? await Task.sleep(for: timeout)
+                finish(.unknown)
+            }
+        }
+    }
+
+    private static func mapAccessBehavior(_ behavior: NSPasteboard.AccessBehavior) -> PasteboardAccessStatus {
+        switch behavior {
+        case .default: .default
+        case .ask: .ask
+        case .alwaysAllow: .alwaysAllow
+        case .alwaysDeny: .alwaysDeny
+        @unknown default: .unknown
+        }
+    }
+
     /// Kicks OCR onto a detached task for image clips and writes the recognised text back through
     /// the store, so screenshots become searchable without blocking the capture loop.
     private func scheduleOCR(for capture: ClipCapture, id: Int64) {
@@ -182,5 +225,18 @@ public actor CaptureEngine {
         case "bmp": return "com.microsoft.bmp"
         default: return nil
         }
+    }
+}
+
+private final class PasteboardAccessGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if claimed { return false }
+        claimed = true
+        return true
     }
 }

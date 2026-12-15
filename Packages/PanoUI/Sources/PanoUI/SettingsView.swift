@@ -12,9 +12,12 @@ public struct SettingsView: View {
     private let onOpenAccessibilitySettings: () -> Void
     private let onRevealAppInFinder: () -> Void
     private let onRetentionChanged: () -> Void
-    private let onLaunchAtLoginChanged: (Bool) -> Void
+    private let onLaunchAtLoginChanged: (Bool) -> LaunchAtLoginResult
+    private let currentLaunchAtLoginStatus: () -> LaunchAtLoginResult
+    private let onOpenLoginItemsSettings: () -> Void
     private let onMenuBarIconChanged: (Bool) -> Void
-    private let onHotKeyChanged: () -> Void
+    private let hotKeyWarning: () -> String?
+    private let onHotKeyChanged: (_ code: UInt32, _ modifiers: UInt32, _ display: String) -> String?
     private let onOCRChanged: (Bool) -> Void
     private let onMaskSecretsChanged: (Bool) -> Void
     private let onHighlightChanged: (Bool) -> Void
@@ -27,6 +30,8 @@ public struct SettingsView: View {
     @State private var hoveredTab: SettingsTab?
     @State private var capturePaused = false
     @State private var accessibilityGranted = false
+    @State private var hotKeyError: String?
+    @State private var launchAtLoginMessage: String?
 
     public init(
         prefs: Preferences,
@@ -38,9 +43,12 @@ public struct SettingsView: View {
         onOpenAccessibilitySettings: @escaping () -> Void = {},
         onRevealAppInFinder: @escaping () -> Void = {},
         onRetentionChanged: @escaping () -> Void,
-        onLaunchAtLoginChanged: @escaping (Bool) -> Void,
+        onLaunchAtLoginChanged: @escaping (Bool) -> LaunchAtLoginResult,
+        currentLaunchAtLoginStatus: @escaping () -> LaunchAtLoginResult = { LaunchAtLoginResult(isEnabled: false) },
+        onOpenLoginItemsSettings: @escaping () -> Void = {},
         onMenuBarIconChanged: @escaping (Bool) -> Void,
-        onHotKeyChanged: @escaping () -> Void,
+        hotKeyWarning: @escaping () -> String? = { nil },
+        onHotKeyChanged: @escaping (_ code: UInt32, _ modifiers: UInt32, _ display: String) -> String?,
         onOCRChanged: @escaping (Bool) -> Void,
         onMaskSecretsChanged: @escaping (Bool) -> Void,
         onHighlightChanged: @escaping (Bool) -> Void,
@@ -60,7 +68,10 @@ public struct SettingsView: View {
         self.onRevealAppInFinder = onRevealAppInFinder
         self.onRetentionChanged = onRetentionChanged
         self.onLaunchAtLoginChanged = onLaunchAtLoginChanged
+        self.currentLaunchAtLoginStatus = currentLaunchAtLoginStatus
+        self.onOpenLoginItemsSettings = onOpenLoginItemsSettings
         self.onMenuBarIconChanged = onMenuBarIconChanged
+        self.hotKeyWarning = hotKeyWarning
         self.onHotKeyChanged = onHotKeyChanged
         self.onOCRChanged = onOCRChanged
         self.onMaskSecretsChanged = onMaskSecretsChanged
@@ -90,9 +101,18 @@ public struct SettingsView: View {
         .onAppear {
             capturePaused = isCapturePaused()
             accessibilityGranted = isAccessibilityTrusted()
+            hotKeyError = hotKeyWarning()
+            let loginStatus = currentLaunchAtLoginStatus()
+            prefs.launchAtLogin = loginStatus.isEnabled
+            launchAtLoginMessage = loginStatus.message
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             accessibilityGranted = isAccessibilityTrusted()
+            let loginStatus = currentLaunchAtLoginStatus()
+            prefs.launchAtLogin = loginStatus.isEnabled
+            if loginStatus.isEnabled || loginStatus.requiresApproval {
+                launchAtLoginMessage = loginStatus.message
+            }
         }
     }
 
@@ -152,18 +172,46 @@ public struct SettingsView: View {
             Section("Panel") {
                 LabeledContent("Open with") {
                     HotKeyRecorderField(display: prefs.hotKeyDisplay) { code, modifiers, display in
-                        prefs.hotKeyCode = code
-                        prefs.hotKeyModifiers = modifiers
-                        prefs.hotKeyDisplay = display
-                        onHotKeyChanged()
+                        if let error = onHotKeyChanged(code, modifiers, display) {
+                            hotKeyError = error
+                            return false
+                        }
+                        hotKeyError = nil
+                        return true
                     }
                     .frame(width: 130, height: 22)
+                }
+                if let hotKeyError {
+                    inlineWarning(hotKeyError)
                 }
                 Picker("Appears", selection: $prefs.panelPosition) {
                     Text("Near the cursor").tag(PanelPosition.nearCursor)
                     Text("Centred on the active screen").tag(PanelPosition.activeScreenCentre)
                 }
-                Toggle("Launch Pano at login", isOn: toggle(\.launchAtLogin, onLaunchAtLoginChanged))
+                Toggle(
+                    "Launch Pano at login",
+                    isOn: Binding(
+                        get: { prefs.launchAtLogin },
+                        set: { enabled in
+                            let result = onLaunchAtLoginChanged(enabled)
+                            prefs.launchAtLogin = result.isEnabled
+                            launchAtLoginMessage = result.message
+                        }
+                    )
+                )
+                if let launchAtLoginMessage {
+                    VStack(alignment: .leading, spacing: 6) {
+                        inlineWarning(launchAtLoginMessage)
+                        Button(
+                            String(localized: "Open Login Items Settings…", bundle: .module),
+                            action: onOpenLoginItemsSettings
+                        )
+                        .pointer()
+                        .accessibilityLabel(
+                            String(localized: "Open Login Items in System Settings", bundle: .module)
+                        )
+                    }
+                }
                 Toggle("Show icon in the menu bar", isOn: toggle(\.showMenuBarIcon, onMenuBarIconChanged))
                 if !prefs.showMenuBarIcon {
                     note("Settings stay reachable from ⚙︎ in the panel's status bar; quit with ⌘Q from this window.")
@@ -522,6 +570,22 @@ public struct SettingsView: View {
 
     private func note(_ text: String) -> some View {
         Text(text).font(.system(size: 11)).foregroundStyle(.secondary)
+    }
+
+    private func inlineWarning(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 11))
+                .foregroundStyle(.orange)
+                .padding(.top, 1)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.system(size: 11.5))
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(text)
     }
 
     private func toggle(_ keyPath: ReferenceWritableKeyPath<Preferences, Bool>, _ changed: @escaping (Bool) -> Void)

@@ -87,4 +87,21 @@ struct CaptureEngineTests {
         #expect(await engine.tick() == nil)
         #expect(try await store.count() == 0)
     }
+
+    @Test func checkPasteboardAccessReturnsProbeResult() async {
+        let status = await CaptureEngine.checkPasteboardAccess(timeout: .milliseconds(500)) {
+            .alwaysDeny
+        }
+        #expect(status == .alwaysDeny)
+    }
+
+    @Test func checkPasteboardAccessTimesOutWhenServerStalls() async {
+        let semaphore = DispatchSemaphore(value: 0)
+        defer { semaphore.signal() }
+        let status = await CaptureEngine.checkPasteboardAccess(timeout: .milliseconds(50)) {
+            _ = semaphore.wait(timeout: .now() + .seconds(2))
+            return .alwaysAllow
+        }
+        #expect(status == .unknown)
+    }
 }

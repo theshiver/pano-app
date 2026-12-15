@@ -5,13 +5,22 @@
 
     @MainActor
     enum AutoPasteService {
+        enum PasteAttemptResult: Sendable, Equatable {
+            case pasted
+            case disabled
+            case missingAccessibilityTrust
+        }
+
         static var isTrusted: Bool { AXIsProcessTrusted() }
 
-        static func pasteAfterHide(auto: Bool, settleDelay: Duration = .milliseconds(80)) async -> Bool {
-            guard auto, AXIsProcessTrusted() else { return false }
+        static func pasteAfterHide(
+            auto: Bool, settleDelay: Duration = .milliseconds(80)
+        ) async -> PasteAttemptResult {
+            guard auto else { return .disabled }
+            guard AXIsProcessTrusted() else { return .missingAccessibilityTrust }
             try? await Task.sleep(for: settleDelay)
             postCommandV()
-            return true
+            return .pasted
         }
 
         static func openSettingsPane() {

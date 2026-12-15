@@ -25,6 +25,34 @@ public actor Store {
         try Migrations.migrator().migrate(dbQueue)
     }
 
+    /// Moves `pano.sqlite` and its `-wal` / `-shm` sidecar files into a timestamped backup folder
+    /// inside `folder` so a fresh database can be created without silently destroying user data.
+    @discardableResult
+    public static func backupDatabaseFiles(in folder: URL, now: Date = Date()) throws -> URL {
+        let fm = FileManager.default
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+
+        let baseName = "Backup-\(formatter.string(from: now))"
+        var backupFolder = folder.appendingPathComponent(baseName, isDirectory: true)
+        if fm.fileExists(atPath: backupFolder.path) {
+            backupFolder = folder.appendingPathComponent(
+                "\(baseName)-\(UUID().uuidString.prefix(8))", isDirectory: true
+            )
+        }
+        try fm.createDirectory(at: backupFolder, withIntermediateDirectories: true)
+
+        for fileName in ["pano.sqlite", "pano.sqlite-wal", "pano.sqlite-shm"] {
+            let source = folder.appendingPathComponent(fileName)
+            guard fm.fileExists(atPath: source.path) else { continue }
+            let destination = backupFolder.appendingPathComponent(fileName)
+            try fm.moveItem(at: source, to: destination)
+        }
+        return backupFolder
+    }
+
     // MARK: Insert with dedup
 
     /// Inserts a capture, or, when an identical payload already exists, bumps its

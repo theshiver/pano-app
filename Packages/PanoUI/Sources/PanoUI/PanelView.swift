@@ -1,4 +1,5 @@
 import AppKit
+import PanoCore
 import PanoStore
 import SwiftUI
 
@@ -23,6 +24,17 @@ public struct PanelView: View {
                         Divider()
                         if showQuickFilters {
                             quickFilterStrip
+                            Divider()
+                        }
+                        if model.isCapturePaused {
+                            pausedBanner
+                            Divider()
+                        }
+                        if model.pasteboardAccess == .alwaysDeny, !model.items.isEmpty {
+                            accessDeniedBanner
+                            Divider()
+                        } else if model.pasteboardAccess == .ask, !model.pasteboardAskBannerDismissed {
+                            askAccessBanner
                             Divider()
                         }
                         list
@@ -252,33 +264,171 @@ public struct PanelView: View {
         Button("Delete", role: .destructive) { model.deleteItem(item.id) }
     }
 
+    private var pausedBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "pause.circle.fill")
+                .font(.system(size: 12.5))
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(String(localized: "Capture is paused", bundle: .module))
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Button(String(localized: "Resume", bundle: .module)) {
+                model.resumeCapture()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .pointer()
+            .accessibilityLabel(String(localized: "Resume clipboard capture", bundle: .module))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color.orange.opacity(scheme == .dark ? 0.14 : 0.10))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(String(localized: "Capture is paused", bundle: .module))
+    }
+
+    private var askAccessBanner: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Image(systemName: "hand.raised.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.brandAccent)
+                .accessibilityHidden(true)
+            Text(
+                String(
+                    localized: "macOS asks before reading the clipboard. Allow Pano in System Settings.",
+                    bundle: .module
+                )
+            )
+            .font(.system(size: 11))
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button(String(localized: "Open System Settings", bundle: .module)) {
+                model.openPasteboardSettings()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .pointer()
+            .accessibilityLabel(String(localized: "Open System Settings for clipboard access", bundle: .module))
+            Button {
+                model.dismissAskBanner()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.secondary(scheme))
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .pointer()
+            .accessibilityLabel(String(localized: "Dismiss clipboard access banner", bundle: .module))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Theme.warmSand.opacity(scheme == .dark ? 0.10 : 0.42))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(
+            String(
+                localized: "Clipboard access requires confirmation in System Settings",
+                bundle: .module
+            )
+        )
+    }
+
+    private var accessDeniedBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "hand.raised.slash.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(.orange)
+                .accessibilityHidden(true)
+            Text(String(localized: "Clipboard access is turned off", bundle: .module))
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Button(String(localized: "Open System Settings", bundle: .module)) {
+                model.openPasteboardSettings()
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .pointer()
+            .accessibilityLabel(String(localized: "Open System Settings for clipboard access", bundle: .module))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color.orange.opacity(scheme == .dark ? 0.14 : 0.10))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(String(localized: "Clipboard access is turned off", bundle: .module))
+    }
+
     @ViewBuilder private var emptyState: some View {
         let searching =
             !model.query.trimmingCharacters(in: .whitespaces).isEmpty || model.selectedAppId != nil
         let board = model.pinboards.first { $0.id == model.selectedPinboardId }
-        VStack(spacing: 6) {
-            Image(
-                systemName: board != nil ? (board?.icon ?? "pin") : searching ? "magnifyingglass" : "doc.on.clipboard"
-            )
-            .font(.system(size: 22))
-            .foregroundStyle(Theme.secondary(scheme))
-            Text(board.map { "Nothing on “\($0.name)” yet" } ?? (searching ? "No results" : "No clipboard history yet"))
-                .font(Theme.rowContent)
-                .foregroundStyle(Theme.secondary(scheme))
-            if board != nil {
+        if !searching, board == nil, model.pasteboardAccess == .alwaysDeny {
+            VStack(spacing: 8) {
+                Image(systemName: "hand.raised.slash")
+                    .font(.system(size: 22))
+                    .foregroundStyle(.orange)
+                    .accessibilityHidden(true)
+                Text(String(localized: "Clipboard access is turned off", bundle: .module))
+                    .font(Theme.rowContent.weight(.medium))
+                    .foregroundStyle(.primary)
                 Text(
-                    "Drag a clip here, or press ⌘⇧\(model.pinboards.firstIndex { $0.id == board?.id }.map { $0 + 1 } ?? 1)."
+                    String(
+                        localized: "Allow Pano to read the clipboard in System Settings → Privacy & Security.",
+                        bundle: .module
+                    )
                 )
                 .font(Theme.rowMeta)
                 .foregroundStyle(Theme.secondary(scheme))
-            } else if !searching {
-                Text("Copy something and it appears here.")
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 20)
+                Button(String(localized: "Open System Settings", bundle: .module)) {
+                    model.openPasteboardSettings()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .tint(Theme.accent)
+                .pointer()
+                .padding(.top, 4)
+                .accessibilityLabel(String(localized: "Open System Settings for clipboard access", bundle: .module))
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 52)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(String(localized: "Clipboard access is turned off", bundle: .module))
+        } else {
+            VStack(spacing: 6) {
+                Image(
+                    systemName: board != nil
+                        ? (board?.icon ?? "pin") : searching ? "magnifyingglass" : "doc.on.clipboard"
+                )
+                .font(.system(size: 22))
+                .foregroundStyle(Theme.secondary(scheme))
+                Text(
+                    board.map { "Nothing on “\($0.name)” yet" }
+                        ?? (searching ? "No results" : "No clipboard history yet")
+                )
+                .font(Theme.rowContent)
+                .foregroundStyle(Theme.secondary(scheme))
+                if board != nil {
+                    Text(
+                        "Drag a clip here, or press ⌘⇧\(model.pinboards.firstIndex { $0.id == board?.id }.map { $0 + 1 } ?? 1)."
+                    )
                     .font(Theme.rowMeta)
                     .foregroundStyle(Theme.secondary(scheme))
+                } else if !searching {
+                    Text("Copy something and it appears here.")
+                        .font(Theme.rowMeta)
+                        .foregroundStyle(Theme.secondary(scheme))
+                }
             }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 60)
+            .accessibilityElement(children: .combine)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 60)
-        .accessibilityElement(children: .combine)
     }
 }

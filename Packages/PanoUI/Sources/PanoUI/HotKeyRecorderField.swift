@@ -4,9 +4,9 @@ import SwiftUI
 
 public struct HotKeyRecorderField: NSViewRepresentable {
     private let display: String
-    private let onRecorded: (UInt32, UInt32, String) -> Void
+    private let onRecorded: (UInt32, UInt32, String) -> Bool
 
-    public init(display: String, onRecorded: @escaping (UInt32, UInt32, String) -> Void) {
+    public init(display: String, onRecorded: @escaping (UInt32, UInt32, String) -> Bool) {
         self.display = display
         self.onRecorded = onRecorded
     }
@@ -16,15 +16,15 @@ public struct HotKeyRecorderField: NSViewRepresentable {
     }
 
     public func updateNSView(_ view: RecorderView, context: Context) {
-        view.update(display: display)
+        view.update(display: display, onRecorded: onRecorded)
     }
 
     public final class RecorderView: NSButton {
         private var recording = false
         private var display: String
-        private let onRecorded: (UInt32, UInt32, String) -> Void
+        private var onRecorded: (UInt32, UInt32, String) -> Bool
 
-        init(display: String, onRecorded: @escaping (UInt32, UInt32, String) -> Void) {
+        init(display: String, onRecorded: @escaping (UInt32, UInt32, String) -> Bool) {
             self.display = display
             self.onRecorded = onRecorded
             super.init(frame: .zero)
@@ -39,8 +39,9 @@ public struct HotKeyRecorderField: NSViewRepresentable {
         @available(*, unavailable)
         required init?(coder: NSCoder) { nil }
 
-        func update(display: String) {
+        func update(display: String, onRecorded: @escaping (UInt32, UInt32, String) -> Bool) {
             self.display = display
+            self.onRecorded = onRecorded
             if !recording { title = display }
         }
 
@@ -77,8 +78,13 @@ public struct HotKeyRecorderField: NSViewRepresentable {
             guard carbon != 0 else { return }
             let text = Self.displayString(keyCode: event.keyCode, modifiers: event.modifierFlags, event: event)
             recording = false
-            title = text
-            onRecorded(UInt32(event.keyCode), carbon, text)
+            if onRecorded(UInt32(event.keyCode), carbon, text) {
+                self.display = text
+                title = text
+            } else {
+                title = self.display
+                NSSound.beep()
+            }
         }
 
         private func cancel() {

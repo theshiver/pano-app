@@ -180,3 +180,45 @@ private func text(_ s: String) -> ClipCapture {
         ) == "⌘↩"
     )
 }
+
+@MainActor
+@Test func panelModelRecoveryActionsUpdateStateAndInvokeCallbacks() throws {
+    let folder = URL(fileURLWithPath: NSTemporaryDirectory())
+        .appendingPathComponent("pano-ui-recovery-\(UUID().uuidString)", isDirectory: true)
+    let store = try Store(folder: folder)
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    final class Counters: @unchecked Sendable {
+        var resumed = 0
+        var openedSettings = 0
+        var closed = 0
+        var activated = 0
+    }
+    let counters = Counters()
+    let actions = PanelActions(
+        paste: { _, _ in },
+        pasteText: { _, _ in },
+        close: { counters.closed += 1 },
+        resumeCapture: { counters.resumed += 1 },
+        openPasteboardSettings: { counters.openedSettings += 1 },
+        onActivate: { counters.activated += 1 }
+    )
+    let model = PanelModel(store: store, actions: actions)
+
+    model.activate()
+    #expect(counters.activated == 1)
+
+    model.isCapturePaused = true
+    model.resumeCapture()
+    #expect(!model.isCapturePaused)
+    #expect(counters.resumed == 1)
+
+    model.pasteboardAccess = .ask
+    #expect(!model.pasteboardAskBannerDismissed)
+    model.dismissAskBanner()
+    #expect(model.pasteboardAskBannerDismissed)
+
+    model.openPasteboardSettings()
+    #expect(counters.closed == 1)
+    #expect(counters.openedSettings == 1)
+}

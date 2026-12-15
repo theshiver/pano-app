@@ -1,0 +1,326 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Allow Pano in System Settings → General → Login Items & Extensions to launch at login.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow Pano in System Settings → General → Login Items & Extensions to launch at login."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oturum açıldığında başlatmak için Sistem Ayarları → Genel → Oturum Açma Öğeleri ve Genişletmeler bölümünden Pano'ya izin verin."
+          }
+        }
+      }
+    },
+    "Back up and reset database?": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back up and reset database?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veritabanı yedeklenip sıfırlansın mı?"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vazgeç"
+          }
+        }
+      }
+    },
+    "Copied. Auto-paste needs Accessibility permission — press ⌘V to paste now.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copied. Auto-paste needs Accessibility permission — press ⌘V to paste now."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopyalandı. Otomatik yapıştırma için Erişilebilirlik izni gerekiyor — şimdi yapıştırmak için ⌘V tuşlarına basın."
+          }
+        }
+      }
+    },
+    "Could not back up database files": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not back up database files"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veritabanı dosyaları yedeklenemedi"
+          }
+        }
+      }
+    },
+    "Could not register the global shortcut (handler error %d). Try another key combination.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not register the global shortcut (handler error %d). Try another key combination."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Genel kısayol kaydedilemedi (işleyici hatası %d). Başka bir tuş bileşimi deneyin."
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tamam"
+          }
+        }
+      }
+    },
+    "Open Accessibility settings in System Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Accessibility settings in System Settings"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistem Ayarları'nda Erişilebilirlik ayarlarını aç"
+          }
+        }
+      }
+    },
+    "Open Folder in Finder": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Folder in Finder"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasörü Finder'da Aç"
+          }
+        }
+      }
+    },
+    "Open System Settings": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open System Settings"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sistem Ayarlarını Aç"
+          }
+        }
+      }
+    },
+    "Pano could not open its database": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pano could not open its database"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pano veritabanını açamadı"
+          }
+        }
+      }
+    },
+    "Pano will move pano.sqlite and its journal files into a timestamped backup folder inside %@, then create a fresh database.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pano will move pano.sqlite and its journal files into a timestamped backup folder inside %@, then create a fresh database."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pano, pano.sqlite ve günlük dosyalarını %@ içinde zaman damgalı bir yedek klasörüne taşıyıp yeni bir veritabanı oluşturacak."
+          }
+        }
+      }
+    },
+    "Quit Pano": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit Pano"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pano'dan Çık"
+          }
+        }
+      }
+    },
+    "Reset Database": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Database"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veritabanını Sıfırla"
+          }
+        }
+      }
+    },
+    "Reset Database…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset Database…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Veritabanını Sıfırla…"
+          }
+        }
+      }
+    },
+    "Shortcut unavailable — change in Settings…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shortcut unavailable — change in Settings…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kısayol kullanılamıyor — Ayarlar'dan değiştirin…"
+          }
+        }
+      }
+    },
+    "This shortcut is already in use or reserved by macOS (error %d). Choose a different combination.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This shortcut is already in use or reserved by macOS (error %d). Choose a different combination."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu kısayol zaten kullanılıyor veya macOS tarafından ayrılmış (hata %d). Farklı bir bileşim seçin."
+          }
+        }
+      }
+    },
+    "Your clipboard history at %1$@ could not be opened (%2$@). Open the folder in Finder to inspect permissions, back up and reset the database, or quit Pano.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your clipboard history at %1$@ could not be opened (%2$@). Open the folder in Finder to inspect permissions, back up and reset the database, or quit Pano."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ konumundaki pano geçmişiniz açılamadı (%2$@). İzinleri kontrol etmek için klasörü Finder'da açabilir, veritabanını yedekleyip sıfırlayabilir veya Pano'dan çıkabilirsiniz."
+          }
+        }
+      }
+    },
+    "macOS could not enable Launch at Login. Check System Settings → General → Login Items & Extensions.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS could not enable Launch at Login. Check System Settings → General → Login Items & Extensions."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS oturum açıldığında başlatmayı etkinleştiremedi. Sistem Ayarları → Genel → Oturum Açma Öğeleri ve Genişletmeler bölümünü kontrol edin."
+          }
+        }
+      }
+    },
+    "macOS could not update Login Items. Check System Settings → General → Login Items & Extensions.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS could not update Login Items. Check System Settings → General → Login Items & Extensions."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS Oturum Açma Öğelerini güncelleyemedi. Sistem Ayarları → Genel → Oturum Açma Öğeleri ve Genişletmeler bölümünü kontrol edin."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}
