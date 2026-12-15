@@ -63,9 +63,40 @@ public final class PanelModel {
     public var supportsAutoPaste = false
     public var isAccessibilityTrusted: (@MainActor () -> Bool)?
     public var searchDebounce: Duration = .zero
+    public var pasteboardAccessState: PasteboardAccessState = .alwaysAllow
+    public var detectedClipboardKind: DetectedClipboardKind?
+    public var pasteboardBannerDismissed = false
+    private var accessibilityRefreshGeneration = 0
 
     public var autoPasteActive: Bool {
-        supportsAutoPaste && (prefs?.autoPaste == true) && (isAccessibilityTrusted?() ?? false)
+        _ = accessibilityRefreshGeneration
+        return supportsAutoPaste && (prefs?.autoPaste == true) && (isAccessibilityTrusted?() ?? false)
+    }
+
+    public var autoPasteNeedsAccessibility: Bool {
+        supportsAutoPaste && (prefs?.autoPaste == true) && !autoPasteActive
+    }
+
+    public var showsPasteboardBanner: Bool {
+        !pasteboardBannerDismissed && (pasteboardAccessState == .ask || pasteboardAccessState == .alwaysDeny)
+    }
+
+    public func refreshAccessibilityStatus() {
+        accessibilityRefreshGeneration += 1
+    }
+
+    public func updatePasteboardAccess(state: PasteboardAccessState, detectedKind: DetectedClipboardKind?) {
+        if state != pasteboardAccessState {
+            pasteboardAccessState = state
+            if state == .alwaysAllow || state == .alwaysDeny {
+                pasteboardBannerDismissed = false
+            }
+        }
+        detectedClipboardKind = state == .alwaysAllow ? nil : detectedKind
+    }
+
+    public func dismissPasteboardBanner() {
+        pasteboardBannerDismissed = true
     }
 
     public private(set) var focusRequests = 0

@@ -1,0 +1,518 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "A file is on your clipboard, but Pano cannot read it. Choose Always Allow in System Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A file is on your clipboard, but Pano cannot read it. Choose Always Allow in System Settings."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panonuzda bir dosya var ancak Pano bunu okuyamıyor. Sistem Ayarları'nda Her Zaman İzin Ver'i seçin."
+          }
+        }
+      }
+    },
+    "A file is on your clipboard. Choose Always Allow for Pano in System Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A file is on your clipboard. Choose Always Allow for Pano in System Settings."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panonuzda bir dosya var. Sistem Ayarları'nda Pano için Her Zaman İzin Ver'i seçin."
+          }
+        }
+      }
+    },
+    "A link is on your clipboard, but Pano cannot read it. Choose Always Allow in System Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A link is on your clipboard, but Pano cannot read it. Choose Always Allow in System Settings."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panonuzda bir bağlantı var ancak Pano bunu okuyamıyor. Sistem Ayarları'nda Her Zaman İzin Ver'i seçin."
+          }
+        }
+      }
+    },
+    "A link is on your clipboard. Choose Always Allow for Pano in System Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A link is on your clipboard. Choose Always Allow for Pano in System Settings."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panonuzda bir bağlantı var. Sistem Ayarları'nda Pano için Her Zaman İzin Ver'i seçin."
+          }
+        }
+      }
+    },
+    "Accessibility permission granted" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility permission granted"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erişilebilirlik izni verildi"
+          }
+        }
+      }
+    },
+    "Accessibility permission needed in System Settings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Accessibility permission needed in System Settings"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistem Ayarları'nda Erişilebilirlik izni gerekli"
+          }
+        }
+      }
+    },
+    "An image is on your clipboard, but Pano cannot read it. Choose Always Allow in System Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An image is on your clipboard, but Pano cannot read it. Choose Always Allow in System Settings."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panonuzda bir görsel var ancak Pano bunu okuyamıyor. Sistem Ayarları'nda Her Zaman İzin Ver'i seçin."
+          }
+        }
+      }
+    },
+    "An image is on your clipboard. Choose Always Allow for Pano in System Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An image is on your clipboard. Choose Always Allow for Pano in System Settings."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panonuzda bir görsel var. Sistem Ayarları'nda Pano için Her Zaman İzin Ver'i seçin."
+          }
+        }
+      }
+    },
+    "Auto-Paste needs Accessibility" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-Paste needs Accessibility"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otomatik Yapıştırma için Erişilebilirlik gerekli"
+          }
+        }
+      }
+    },
+    "Auto-Paste needs Accessibility permission (macOS resets it after updates)." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-Paste needs Accessibility permission (macOS resets it after updates)."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otomatik Yapıştırma için Erişilebilirlik izni gerekir (macOS güncellemelerden sonra bunu sıfırlar)."
+          }
+        }
+      }
+    },
+    "Auto-Paste needs Accessibility. Open Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto-Paste needs Accessibility. Open Settings."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otomatik Yapıştırma için Erişilebilirlik gerekli. Ayarları aç."
+          }
+        }
+      }
+    },
+    "Choose Always Allow for Pano in System Settings so copies are saved automatically." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose Always Allow for Pano in System Settings so copies are saved automatically."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopyaların otomatik kaydedilmesi için Sistem Ayarları'nda Pano için Her Zaman İzin Ver'i seçin."
+          }
+        }
+      }
+    },
+    "Clipboard access asks each time" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clipboard access asks each time"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano erişimi her seferinde soruyor"
+          }
+        }
+      }
+    },
+    "Clipboard access is turned off" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clipboard access is turned off"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano erişimi kapalı"
+          }
+        }
+      }
+    },
+    "Copied. Press ⌘V to paste it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied. Press ⌘V to paste it."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopyalandı. Yapıştırmak için ⌘V'ye basın."
+          }
+        }
+      }
+    },
+    "Copied. Press ⌘V to paste." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copied. Press ⌘V to paste."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopyalandı. Yapıştırmak için ⌘V'ye basın."
+          }
+        }
+      }
+    },
+    "Dismiss Accessibility recovery notice for this version" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss Accessibility recovery notice for this version"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sürüm için Erişilebilirlik kurtarma bildirimini kapat"
+          }
+        }
+      }
+    },
+    "Dismiss clipboard access notice" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss clipboard access notice"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano erişim bildirimini kapat"
+          }
+        }
+      }
+    },
+    "Dismiss copy hint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss copy hint"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopyalama ipucunu kapat"
+          }
+        }
+      }
+    },
+    "Dismiss for this version" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss for this version"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu sürüm için kapat"
+          }
+        }
+      }
+    },
+    "Don't remind me" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Don't remind me"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir daha hatırlatma"
+          }
+        }
+      }
+    },
+    "Grant Accessibility…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grant Accessibility…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erişilebilirlik İzni Ver…"
+          }
+        }
+      }
+    },
+    "Open Accessibility settings" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Accessibility settings"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erişilebilirlik ayarlarını aç"
+          }
+        }
+      }
+    },
+    "Open Auto-Paste setup guide" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Auto-Paste setup guide"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Otomatik Yapıştırma kurulum rehberini aç"
+          }
+        }
+      }
+    },
+    "Open System Settings…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open System Settings…"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sistem Ayarlarını Aç…"
+          }
+        }
+      }
+    },
+    "Pano cannot read your clipboard. Choose Always Allow for Pano in System Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano cannot read your clipboard. Choose Always Allow for Pano in System Settings."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano panonuzu okuyamıyor. Sistem Ayarları'nda Pano için Her Zaman İzin Ver'i seçin."
+          }
+        }
+      }
+    },
+    "Request Accessibility permission" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request Accessibility permission"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erişilebilirlik izni iste"
+          }
+        }
+      }
+    },
+    "Reveal Pano in Finder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reveal Pano in Finder"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano'yu Finder'da göster"
+          }
+        }
+      }
+    },
+    "Setup guide" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setup guide"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kurulum rehberi"
+          }
+        }
+      }
+    },
+    "Show Pano in Finder" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Pano in Finder"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pano'yu Finder'da Göster"
+          }
+        }
+      }
+    },
+    "Text is on your clipboard, but Pano cannot read it. Choose Always Allow in System Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text is on your clipboard, but Pano cannot read it. Choose Always Allow in System Settings."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panonuzda metin var ancak Pano bunu okuyamıyor. Sistem Ayarları'nda Her Zaman İzin Ver'i seçin."
+          }
+        }
+      }
+    },
+    "Text is on your clipboard. Choose Always Allow for Pano in System Settings." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text is on your clipboard. Choose Always Allow for Pano in System Settings."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Panonuzda metin var. Sistem Ayarları'nda Pano için Her Zaman İzin Ver'i seçin."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

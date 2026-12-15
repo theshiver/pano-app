@@ -5,7 +5,17 @@
 
     @MainActor
     enum AutoPasteService {
+        private static let setupGuideURL =
+            URL(string: "https://pano-app.com/auto-paste-setup/") ?? URL(fileURLWithPath: "/")
+
         static var isTrusted: Bool { AXIsProcessTrusted() }
+
+        @discardableResult
+        static func requestTrustPrompt() -> Bool {
+            let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+            let options = [promptKey: true] as CFDictionary
+            return AXIsProcessTrustedWithOptions(options)
+        }
 
         static func pasteAfterHide(auto: Bool, settleDelay: Duration = .milliseconds(80)) async -> Bool {
             guard auto, AXIsProcessTrusted() else { return false }
@@ -22,6 +32,10 @@
 
         static func revealAppInFinder() {
             NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+        }
+
+        static func openSetupGuide() {
+            NSWorkspace.shared.open(setupGuideURL)
         }
 
         private static func postCommandV() {

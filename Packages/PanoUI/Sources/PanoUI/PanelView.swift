@@ -1,4 +1,5 @@
 import AppKit
+import PanoCore
 import PanoStore
 import SwiftUI
 
@@ -23,6 +24,10 @@ public struct PanelView: View {
                         Divider()
                         if showQuickFilters {
                             quickFilterStrip
+                            Divider()
+                        }
+                        if model.showsPasteboardBanner {
+                            pasteboardAccessBanner
                             Divider()
                         }
                         list
@@ -252,29 +257,154 @@ public struct PanelView: View {
         Button("Delete", role: .destructive) { model.deleteItem(item.id) }
     }
 
+    private var pasteboardAccessBanner: some View {
+        let denied = model.pasteboardAccessState == .alwaysDeny
+        let titleKey: LocalizedStringKey =
+            denied ? "Clipboard access is turned off" : "Clipboard access asks each time"
+        let detailText = pasteboardAccessMessage(
+            state: model.pasteboardAccessState,
+            kind: model.detectedClipboardKind
+        )
+        let accent: Color = denied ? .red : .orange
+
+        return HStack(alignment: .top, spacing: 8) {
+            Image(systemName: denied ? "hand.raised.slash" : "hand.raised")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(accent)
+                .padding(.top, 1)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(titleKey, bundle: .module)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.primary)
+                Text(detailText)
+                    .font(Theme.rowMeta)
+                    .foregroundStyle(Theme.secondary(scheme))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            Button {
+                model.dismissPasteboardBanner()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Theme.secondary(scheme))
+                    .frame(width: 18, height: 18)
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .pointer()
+            .accessibilityLabel(Text(LocalizedStringKey("Dismiss clipboard access notice"), bundle: .module))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(accent.opacity(scheme == .dark ? 0.14 : 0.09))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(titleKey, bundle: .module))
+    }
+
+    private func pasteboardAccessMessage(
+        state: PasteboardAccessState,
+        kind: DetectedClipboardKind?
+    ) -> String {
+        switch (state, kind) {
+        case (.alwaysDeny, .image):
+            return String(
+                localized:
+                    "An image is on your clipboard, but Pano cannot read it. Choose Always Allow in System Settings.",
+                bundle: .module
+            )
+        case (.alwaysDeny, .url):
+            return String(
+                localized:
+                    "A link is on your clipboard, but Pano cannot read it. Choose Always Allow in System Settings.",
+                bundle: .module
+            )
+        case (.alwaysDeny, .text):
+            return String(
+                localized:
+                    "Text is on your clipboard, but Pano cannot read it. Choose Always Allow in System Settings.",
+                bundle: .module
+            )
+        case (.alwaysDeny, .file):
+            return String(
+                localized:
+                    "A file is on your clipboard, but Pano cannot read it. Choose Always Allow in System Settings.",
+                bundle: .module
+            )
+        case (.alwaysDeny, _):
+            return String(
+                localized: "Pano cannot read your clipboard. Choose Always Allow for Pano in System Settings.",
+                bundle: .module
+            )
+        case (_, .image):
+            return String(
+                localized: "An image is on your clipboard. Choose Always Allow for Pano in System Settings.",
+                bundle: .module
+            )
+        case (_, .url):
+            return String(
+                localized: "A link is on your clipboard. Choose Always Allow for Pano in System Settings.",
+                bundle: .module
+            )
+        case (_, .text):
+            return String(
+                localized: "Text is on your clipboard. Choose Always Allow for Pano in System Settings.",
+                bundle: .module
+            )
+        case (_, .file):
+            return String(
+                localized: "A file is on your clipboard. Choose Always Allow for Pano in System Settings.",
+                bundle: .module
+            )
+        case (_, _):
+            return String(
+                localized: "Choose Always Allow for Pano in System Settings so copies are saved automatically.",
+                bundle: .module
+            )
+        }
+    }
+
     @ViewBuilder private var emptyState: some View {
         let searching =
             !model.query.trimmingCharacters(in: .whitespaces).isEmpty || model.selectedAppId != nil
         let board = model.pinboards.first { $0.id == model.selectedPinboardId }
+        let denied = board == nil && !searching && model.pasteboardAccessState == .alwaysDeny
         VStack(spacing: 6) {
             Image(
-                systemName: board != nil ? (board?.icon ?? "pin") : searching ? "magnifyingglass" : "doc.on.clipboard"
+                systemName: denied
+                    ? "hand.raised.slash"
+                    : board != nil ? (board?.icon ?? "pin") : searching ? "magnifyingglass" : "doc.on.clipboard"
             )
             .font(.system(size: 22))
-            .foregroundStyle(Theme.secondary(scheme))
-            Text(board.map { "Nothing on “\($0.name)” yet" } ?? (searching ? "No results" : "No clipboard history yet"))
-                .font(Theme.rowContent)
-                .foregroundStyle(Theme.secondary(scheme))
-            if board != nil {
-                Text(
-                    "Drag a clip here, or press ⌘⇧\(model.pinboards.firstIndex { $0.id == board?.id }.map { $0 + 1 } ?? 1)."
-                )
-                .font(Theme.rowMeta)
-                .foregroundStyle(Theme.secondary(scheme))
-            } else if !searching {
-                Text("Copy something and it appears here.")
+            .foregroundStyle(denied ? Color.red : Theme.secondary(scheme))
+            if denied {
+                Text(LocalizedStringKey("Clipboard access is turned off"), bundle: .module)
+                    .font(Theme.rowContent)
+                    .foregroundStyle(.primary)
+                Text(pasteboardAccessMessage(state: .alwaysDeny, kind: model.detectedClipboardKind))
                     .font(Theme.rowMeta)
                     .foregroundStyle(Theme.secondary(scheme))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 18)
+            } else {
+                Text(
+                    board.map { "Nothing on “\($0.name)” yet" }
+                        ?? (searching ? "No results" : "No clipboard history yet")
+                )
+                .font(Theme.rowContent)
+                .foregroundStyle(Theme.secondary(scheme))
+                if board != nil {
+                    Text(
+                        "Drag a clip here, or press ⌘⇧\(model.pinboards.firstIndex { $0.id == board?.id }.map { $0 + 1 } ?? 1)."
+                    )
+                    .font(Theme.rowMeta)
+                    .foregroundStyle(Theme.secondary(scheme))
+                } else if !searching {
+                    Text("Copy something and it appears here.")
+                        .font(Theme.rowMeta)
+                        .foregroundStyle(Theme.secondary(scheme))
+                }
             }
         }
         .frame(maxWidth: .infinity)

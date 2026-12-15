@@ -308,7 +308,26 @@ struct PreviewPane: View {
                 .font(Theme.chipFont)
                 .foregroundStyle(Theme.secondary(scheme))
             Spacer()
-            if !model.autoPasteActive {
+            if model.autoPasteNeedsAccessibility {
+                Button {
+                    model.openSettings()
+                } label: {
+                    HStack(spacing: 4) {
+                        Circle()
+                            .fill(Color.orange)
+                            .frame(width: 6, height: 6)
+                        Text(LocalizedStringKey("Auto-Paste needs Accessibility"), bundle: .module)
+                    }
+                    .font(Theme.chipFont)
+                    .foregroundStyle(Color.orange)
+                }
+                .buttonStyle(.plain)
+                .focusable(false)
+                .pointer()
+                .accessibilityLabel(
+                    Text(LocalizedStringKey("Auto-Paste needs Accessibility. Open Settings."), bundle: .module)
+                )
+            } else if !model.autoPasteActive {
                 Text("then ⌘V in your app")
                     .font(Theme.chipFont)
                     .foregroundStyle(Theme.secondary(scheme))

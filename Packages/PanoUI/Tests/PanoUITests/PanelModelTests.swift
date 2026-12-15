@@ -2,6 +2,7 @@ import AppKit
 import Foundation
 import Testing
 
+@testable import PanoCore
 @testable import PanoStore
 @testable import PanoUI
 
@@ -179,4 +180,88 @@ private func text(_ s: String) -> ClipCapture {
             keyCode: 36, modifiers: [.command], charactersIgnoringModifiers: "\r"
         ) == "⌘↩"
     )
+}
+
+@MainActor
+@Test func pasteboardAccessStateDrivesBannerVisibilityAndDismissal() throws {
+    let (model, _, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    #expect(model.pasteboardAccessState == .alwaysAllow)
+    #expect(!model.showsPasteboardBanner)
+
+    model.updatePasteboardAccess(state: .default, detectedKind: .text)
+    #expect(!model.showsPasteboardBanner)
+
+    model.updatePasteboardAccess(state: .ask, detectedKind: .url)
+    #expect(model.showsPasteboardBanner)
+    #expect(model.detectedClipboardKind == .url)
+
+    model.dismissPasteboardBanner()
+    #expect(model.pasteboardBannerDismissed)
+    #expect(!model.showsPasteboardBanner)
+
+    // Transitioning to .alwaysDeny surfaces the blocked banner again.
+    model.updatePasteboardAccess(state: .alwaysDeny, detectedKind: .image)
+    #expect(!model.pasteboardBannerDismissed)
+    #expect(model.showsPasteboardBanner)
+    #expect(model.detectedClipboardKind == .image)
+
+    // Returning to .alwaysAllow hides the banner and clears detected kind.
+    model.updatePasteboardAccess(state: .alwaysAllow, detectedKind: .image)
+    #expect(!model.showsPasteboardBanner)
+    #expect(model.detectedClipboardKind == nil)
+}
+
+@MainActor
+@Test func autoPasteActiveAndRecoveryStateTransitions() throws {
+    let (model, _, folder) = try makeModel()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let suiteName = "pano-ui-test-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+    let prefs = Preferences(defaults: defaults)
+
+    model.prefs = prefs
+    model.supportsAutoPaste = false
+    prefs.autoPaste = true
+    model.isAccessibilityTrusted = { false }
+    #expect(!model.autoPasteActive)
+    #expect(!model.autoPasteNeedsAccessibility)
+
+    // Direct build with Auto-Paste enabled but untrusted shows recovery state.
+    model.supportsAutoPaste = true
+    #expect(!model.autoPasteActive)
+    #expect(model.autoPasteNeedsAccessibility)
+
+    // Granting Accessibility trust activates Auto-Paste and clears recovery state.
+    model.isAccessibilityTrusted = { true }
+    model.refreshAccessibilityStatus()
+    #expect(model.autoPasteActive)
+    #expect(!model.autoPasteNeedsAccessibility)
+
+    // Turning Auto-Paste off disables both active and recovery states.
+    prefs.autoPaste = false
+    #expect(!model.autoPasteActive)
+    #expect(!model.autoPasteNeedsAccessibility)
+}
+
+@MainActor
+@Test func autoPasteRecoveryDismissedVersionResetsOnMarketingVersionChange() {
+    let suiteName = "pano-recovery-version-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suiteName) ?? .standard
+    defer { defaults.removePersistentDomain(forName: suiteName) }
+
+    let prefs = Preferences(defaults: defaults)
+    #expect(!prefs.isAutoPasteRecoveryDismissed(forVersion: "1.1.2"))
+
+    prefs.autoPasteRecoveryDismissedVersion = "1.1.2"
+    #expect(prefs.isAutoPasteRecoveryDismissed(forVersion: "1.1.2"))
+    #expect(!prefs.isAutoPasteRecoveryDismissed(forVersion: "1.1.3"))
+
+    // Persistence round-trip.
+    let reloaded = Preferences(defaults: defaults)
+    #expect(reloaded.autoPasteRecoveryDismissedVersion == "1.1.2")
+    #expect(!reloaded.isAutoPasteRecoveryDismissed(forVersion: "1.2.0"))
 }

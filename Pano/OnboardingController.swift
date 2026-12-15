@@ -6,16 +6,31 @@ import SwiftUI
 final class OnboardingController {
     private let prefs: Preferences
     private let supportsAutoPaste: Bool
+    private let isAccessibilityTrusted: () -> Bool
+    private let onRequestAccessibility: () -> Void
+    private let onOpenAccessibilitySettings: () -> Void
+    private let onRevealAppInFinder: () -> Void
+    private let onDismiss: () -> Void
     private let onComplete: (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
     private var window: NSWindow?
 
     init(
         prefs: Preferences,
         supportsAutoPaste: Bool,
+        isAccessibilityTrusted: @escaping () -> Bool = { false },
+        onRequestAccessibility: @escaping () -> Void = {},
+        onOpenAccessibilitySettings: @escaping () -> Void = {},
+        onRevealAppInFinder: @escaping () -> Void = {},
+        onDismiss: @escaping () -> Void = {},
         onComplete: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
     ) {
         self.prefs = prefs
         self.supportsAutoPaste = supportsAutoPaste
+        self.isAccessibilityTrusted = isAccessibilityTrusted
+        self.onRequestAccessibility = onRequestAccessibility
+        self.onOpenAccessibilitySettings = onOpenAccessibilitySettings
+        self.onRevealAppInFinder = onRevealAppInFinder
+        self.onDismiss = onDismiss
         self.onComplete = onComplete
     }
 
@@ -54,7 +69,12 @@ final class OnboardingController {
         let hosting = NSHostingView(
             rootView: OnboardingView(
                 hotKeyDisplay: prefs.hotKeyDisplay,
-                supportsAutoPaste: supportsAutoPaste
+                supportsAutoPaste: supportsAutoPaste,
+                isAccessibilityTrusted: isAccessibilityTrusted,
+                onRequestAccessibility: onRequestAccessibility,
+                onOpenAccessibilitySettings: onOpenAccessibilitySettings,
+                onRevealAppInFinder: onRevealAppInFinder,
+                onDismiss: onDismiss
             ) { [weak self] loadSamples, enableAutoPaste in
                 self?.onComplete(loadSamples, enableAutoPaste)
                 self?.close()

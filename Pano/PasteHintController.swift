@@ -10,13 +10,27 @@ import SwiftUI
 @MainActor
 final class PasteHintController {
     private let prefs: Preferences
+    private let onOpenAccessibilitySettings: () -> Void
+    private let onRevealAppInFinder: () -> Void
+    private let onOpenSetupGuide: () -> Void
     private var panel: NSPanel?
     private var hideTask: Task<Void, Never>?
 
     /// Long enough to read a sentence and reach the link.
-    private static let visible = Duration.seconds(4)
+    private static let copyHintDuration = Duration.seconds(4)
+    private static let recoveryDuration = Duration.seconds(8)
 
-    init(prefs: Preferences) { self.prefs = prefs }
+    init(
+        prefs: Preferences,
+        onOpenAccessibilitySettings: @escaping () -> Void = {},
+        onRevealAppInFinder: @escaping () -> Void = {},
+        onOpenSetupGuide: @escaping () -> Void = {}
+    ) {
+        self.prefs = prefs
+        self.onOpenAccessibilitySettings = onOpenAccessibilitySettings
+        self.onRevealAppInFinder = onRevealAppInFinder
+        self.onOpenSetupGuide = onOpenSetupGuide
+    }
 
     /// The hint only appears after a real ⏎ in the panel, which makes it awkward to look at while
     /// working on it. `PANO_SHOW_PASTE_HINT=1` (Debug builds) shows it a moment after launch.
@@ -25,23 +39,49 @@ final class PasteHintController {
             guard ProcessInfo.processInfo.environment["PANO_SHOW_PASTE_HINT"] == "1" else { return }
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(1))
-                self.show()
+                self.show(mode: .copyOnly)
             }
         #endif
     }
 
-    /// Call after every ⏎ in the panel. Silent once the user has answered "Don't remind me"; the
-    /// preview footer still says `then ⌘V in your app` for anyone who forgets.
-    func showIfNeeded() {
-        guard !prefs.copyHintDismissed else { return }
-        show()
+    /// Call after every ⏎ in the panel. For `.copyOnly`, silent once `prefs.copyHintDismissed` is set.
+    /// For `.autoPasteNeedsAccessibility`, shown even when `copyHintDismissed` is true, until dismissed
+    /// for the current marketing version.
+    func showIfNeeded(mode: PasteHintMode = .copyOnly) {
+        switch mode {
+        case .copyOnly:
+            guard !prefs.copyHintDismissed else { return }
+        case .autoPasteNeedsAccessibility:
+            guard !prefs.isAutoPasteRecoveryDismissed() else { return }
+        }
+        show(mode: mode)
     }
 
-    private func show() {
-        let view = PasteHintView(onDismiss: { [weak self] in
-            self?.prefs.copyHintDismissed = true
-            self?.hide()
-        })
+    private func show(mode: PasteHintMode) {
+        let view = PasteHintView(
+            mode: mode,
+            onDismiss: { [weak self] in
+                switch mode {
+                case .copyOnly:
+                    self?.prefs.copyHintDismissed = true
+                case .autoPasteNeedsAccessibility:
+                    self?.prefs.autoPasteRecoveryDismissedVersion = Preferences.marketingVersion
+                }
+                self?.hide()
+            },
+            onOpenAccessibilitySettings: { [weak self] in
+                self?.onOpenAccessibilitySettings()
+                self?.hide()
+            },
+            onRevealAppInFinder: { [weak self] in
+                self?.onRevealAppInFinder()
+                self?.hide()
+            },
+            onOpenSetupGuide: { [weak self] in
+                self?.onOpenSetupGuide()
+                self?.hide()
+            }
+        )
 
         let hosting = NSHostingView(rootView: view)
         hosting.sizingOptions = [.preferredContentSize, .intrinsicContentSize]
@@ -80,9 +120,10 @@ final class PasteHintController {
             panel.animator().alphaValue = 1
         }
 
+        let duration = mode == .autoPasteNeedsAccessibility ? Self.recoveryDuration : Self.copyHintDuration
         hideTask?.cancel()
         hideTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.visible)
+            try? await Task.sleep(for: duration)
             guard !Task.isCancelled else { return }
             self?.hide()
         }

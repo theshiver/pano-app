@@ -8,22 +8,31 @@ import PanoStore
 public actor CaptureEngine {
     private let store: Store
     private let interval: Duration
+    private let accessMonitor: PasteboardAccessMonitor
     private var excludedBundleIds: Set<String>
     private var lastChangeCount: Int
     private var task: Task<Void, Never>?
     private var paused = false
     private var ocrEnabled = false
     private var maskSecrets = false  // Settings default: off
+    private var onboardingCompleted: Bool
+    private var lastAccessState: PasteboardAccessState?
+    private var lastDetectedKind: DetectedClipboardKind?
     private var onChange: (@Sendable () -> Void)?
+    private var onAccessChange: (@Sendable (PasteboardAccessState, DetectedClipboardKind?) -> Void)?
 
     public init(
         store: Store,
         excludedBundleIds: Set<String> = [],
-        interval: Duration = .milliseconds(500)
+        interval: Duration = .milliseconds(500),
+        accessMonitor: PasteboardAccessMonitor = PasteboardAccessMonitor(),
+        onboardingCompleted: Bool = true
     ) {
         self.store = store
         self.excludedBundleIds = excludedBundleIds
         self.interval = interval
+        self.accessMonitor = accessMonitor
+        self.onboardingCompleted = onboardingCompleted
         self.lastChangeCount = NSPasteboard.general.changeCount
     }
 
@@ -51,15 +60,28 @@ public actor CaptureEngine {
         maskSecrets = value
     }
 
+    /// Marks onboarding as completed so `.default` pasteboard reads may proceed.
+    public func setOnboardingCompleted(_ value: Bool) {
+        onboardingCompleted = value
+    }
+
     /// Called after the history changes (a new clip, or OCR text written back), so an open panel can
     /// refresh. Runs on the caller's thread; the app hops to the main actor.
     public func setOnChange(_ callback: @escaping @Sendable () -> Void) {
         onChange = callback
     }
 
+    /// Called when the pasteboard access state or non-prompting detected clipboard kind changes.
+    public func setOnAccessChange(
+        _ callback: @escaping @Sendable (PasteboardAccessState, DetectedClipboardKind?) -> Void
+    ) {
+        onAccessChange = callback
+    }
+
     public func start() {
         guard task == nil else { return }
         task = Task { [weak self] in
+            await self?.refreshAccessState()
             while !Task.isCancelled {
                 await self?.tick()
                 try? await Task.sleep(for: self?.interval ?? .milliseconds(500))
@@ -72,6 +94,16 @@ public actor CaptureEngine {
         task = nil
     }
 
+    /// Queries the current pasteboard access state (and detected kind when not `.alwaysAllow`)
+    /// without reading clipboard contents, publishing any changes to `onAccessChange`.
+    @discardableResult
+    public func refreshAccessState() async -> PasteboardAccessState {
+        let state = await accessMonitor.queryAccessState()
+        let detectedKind: DetectedClipboardKind? = state == .alwaysAllow ? nil : await accessMonitor.detectKind()
+        publishAccessChange(state: state, detectedKind: detectedKind)
+        return state
+    }
+
     /// One poll: returns the inserted clip id when a new copy was recorded, nil otherwise.
     /// Exposed so a test can drive a single tick deterministically instead of waiting on the timer.
     @discardableResult
@@ -80,6 +112,19 @@ public actor CaptureEngine {
         let pb = NSPasteboard.general
         let change = pb.changeCount
         guard change != lastChangeCount else { return nil }
+
+        let state = await accessMonitor.queryAccessState()
+        let detectedKind: DetectedClipboardKind? = state == .alwaysAllow ? nil : await accessMonitor.detectKind()
+        publishAccessChange(state: state, detectedKind: detectedKind)
+
+        if state == .alwaysDeny {
+            lastChangeCount = change
+            return nil
+        }
+        if state == .default, !onboardingCompleted {
+            return nil
+        }
+
         lastChangeCount = change
 
         guard let input = Self.read(pb) else { return nil }
@@ -89,6 +134,13 @@ public actor CaptureEngine {
         scheduleOCR(for: capture, id: id)
         onChange?()
         return id
+    }
+
+    private func publishAccessChange(state: PasteboardAccessState, detectedKind: DetectedClipboardKind?) {
+        guard state != lastAccessState || detectedKind != lastDetectedKind else { return }
+        lastAccessState = state
+        lastDetectedKind = detectedKind
+        onAccessChange?(state, detectedKind)
     }
 
     /// Kicks OCR onto a detached task for image clips and writes the recognised text back through

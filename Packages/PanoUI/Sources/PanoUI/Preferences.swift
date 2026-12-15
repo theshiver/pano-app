@@ -28,6 +28,11 @@ public final class Preferences {
     public var copyHintDismissed: Bool {
         didSet { defaults.set(copyHintDismissed, forKey: Key.copyHintDismissed) }
     }
+    /// Marketing version for which the Auto-Paste Accessibility recovery card was dismissed,
+    /// so the recovery prompt reappears after each app update when macOS resets trust.
+    public var autoPasteRecoveryDismissedVersion: String? {
+        didSet { defaults.set(autoPasteRecoveryDismissedVersion, forKey: Key.autoPasteRecoveryDismissedVersion) }
+    }
     /// Set once the first-run window has been shown, so it is not shown again on later launches.
     public var hasSeenOnboarding: Bool { didSet { defaults.set(hasSeenOnboarding, forKey: Key.hasSeenOnboarding) } }
     public var showMenuBarIcon: Bool { didSet { defaults.set(showMenuBarIcon, forKey: Key.showMenuBarIcon) } }
@@ -78,6 +83,7 @@ public final class Preferences {
         retentionOtherDays = defaults.object(forKey: Key.retentionOtherDays) as? Int ?? 30
         launchAtLogin = defaults.bool(forKey: Key.launchAtLogin)
         copyHintDismissed = defaults.bool(forKey: Key.copyHintDismissed)
+        autoPasteRecoveryDismissedVersion = defaults.string(forKey: Key.autoPasteRecoveryDismissedVersion)
         hasSeenOnboarding = defaults.bool(forKey: Key.hasSeenOnboarding)
         showMenuBarIcon = defaults.object(forKey: Key.showMenuBarIcon) as? Bool ?? true
         ocrEnabled = defaults.object(forKey: Key.ocrEnabled) as? Bool ?? true
@@ -116,6 +122,10 @@ public final class Preferences {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
     }
 
+    public func isAutoPasteRecoveryDismissed(forVersion version: String = Preferences.marketingVersion) -> Bool {
+        autoPasteRecoveryDismissedVersion == version
+    }
+
     public var retentionRules: RetentionRules {
         var rules = RetentionRules()
         rules.secret = TimeInterval(retentionSecretHours) * 3600
@@ -140,6 +150,7 @@ public final class Preferences {
         static let retentionOtherDays = "retentionOtherDays"
         static let launchAtLogin = "launchAtLogin"
         static let copyHintDismissed = "copyHintDismissed"
+        static let autoPasteRecoveryDismissedVersion = "autoPasteRecoveryDismissedVersion"
         static let hasSeenOnboarding = "hasSeenOnboarding"
         static let ocrEnabled = "ocrEnabled"
         static let maskSecrets = "maskSecrets"

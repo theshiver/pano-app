@@ -4,10 +4,16 @@ import SwiftUI
 public struct OnboardingView: View {
     private let hotKeyDisplay: String
     private let supportsAutoPaste: Bool
+    private let isAccessibilityTrusted: () -> Bool
+    private let onRequestAccessibility: () -> Void
+    private let onOpenAccessibilitySettings: () -> Void
+    private let onRevealAppInFinder: () -> Void
+    private let onDismiss: () -> Void
     private let onStart: (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
 
     @State private var loadSampleClips = true
     @State private var enableAutoPaste = true
+    @State private var accessibilityGranted = false
     @Environment(\.colorScheme) private var scheme
 
     public static let width: CGFloat = 460
@@ -15,10 +21,20 @@ public struct OnboardingView: View {
     public init(
         hotKeyDisplay: String = "⌘⇧V",
         supportsAutoPaste: Bool = false,
+        isAccessibilityTrusted: @escaping () -> Bool = { false },
+        onRequestAccessibility: @escaping () -> Void = {},
+        onOpenAccessibilitySettings: @escaping () -> Void = {},
+        onRevealAppInFinder: @escaping () -> Void = {},
+        onDismiss: @escaping () -> Void = {},
         onStart: @escaping (_ loadSamples: Bool, _ enableAutoPaste: Bool) -> Void
     ) {
         self.hotKeyDisplay = hotKeyDisplay
         self.supportsAutoPaste = supportsAutoPaste
+        self.isAccessibilityTrusted = isAccessibilityTrusted
+        self.onRequestAccessibility = onRequestAccessibility
+        self.onOpenAccessibilitySettings = onOpenAccessibilitySettings
+        self.onRevealAppInFinder = onRevealAppInFinder
+        self.onDismiss = onDismiss
         self.onStart = onStart
     }
 
@@ -99,6 +115,60 @@ public struct OnboardingView: View {
                 if supportsAutoPaste {
                     Toggle("Enable automatic paste on Return (uses Accessibility)", isOn: $enableAutoPaste)
                         .font(.system(size: 12.5))
+                    if enableAutoPaste {
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack(spacing: 6) {
+                                Circle()
+                                    .fill(accessibilityGranted ? Color.green : Color.orange)
+                                    .frame(width: 8, height: 8)
+                                    .accessibilityHidden(true)
+                                Text(
+                                    LocalizedStringKey(
+                                        accessibilityGranted
+                                            ? "Accessibility permission granted"
+                                            : "Accessibility permission needed in System Settings"
+                                    ),
+                                    bundle: .module
+                                )
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                            }
+                            if !accessibilityGranted {
+                                HStack(spacing: 8) {
+                                    Button {
+                                        onRequestAccessibility()
+                                        accessibilityGranted = isAccessibilityTrusted()
+                                    } label: {
+                                        Text(LocalizedStringKey("Grant Accessibility…"), bundle: .module)
+                                    }
+                                    .controlSize(.small)
+                                    .pointer()
+                                    .accessibilityLabel(
+                                        Text(LocalizedStringKey("Request Accessibility permission"), bundle: .module)
+                                    )
+
+                                    Button(action: onOpenAccessibilitySettings) {
+                                        Text(LocalizedStringKey("Open System Settings…"), bundle: .module)
+                                    }
+                                    .controlSize(.small)
+                                    .pointer()
+                                    .accessibilityLabel(
+                                        Text(LocalizedStringKey("Open Accessibility settings"), bundle: .module)
+                                    )
+
+                                    Button(action: onRevealAppInFinder) {
+                                        Text(LocalizedStringKey("Show Pano in Finder"), bundle: .module)
+                                    }
+                                    .controlSize(.small)
+                                    .pointer()
+                                    .accessibilityLabel(
+                                        Text(LocalizedStringKey("Reveal Pano in Finder"), bundle: .module)
+                                    )
+                                }
+                            }
+                        }
+                        .padding(.leading, 20)
+                    }
                 }
             }
             .padding(.top, 14)
@@ -129,6 +199,15 @@ public struct OnboardingView: View {
         }
         .padding(EdgeInsets(top: 32, leading: 26, bottom: 20, trailing: 26))
         .frame(width: Self.width)
+        .onAppear {
+            accessibilityGranted = isAccessibilityTrusted()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            accessibilityGranted = isAccessibilityTrusted()
+        }
+        .onDisappear {
+            onDismiss()
+        }
     }
 
     private func featureRow(symbol: String, title: String, detail: String) -> some View {

@@ -48,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         startRetentionSweepLoop(store: store)
 
-        let engine = CaptureEngine(store: store)
+        let engine = CaptureEngine(store: store, onboardingCompleted: prefs.hasSeenOnboarding)
         self.engine = engine
         Task { [weak self] in
             await engine.setExcludedBundleIds((try? await store.excludedBundleIds()) ?? [])
@@ -60,13 +60,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     self.model?.reload(refreshChrome: true)
                 }
             }
+            await engine.setOnAccessChange { [weak self] state, detectedKind in
+                Task { @MainActor [weak self] in
+                    self?.model?.updatePasteboardAccess(state: state, detectedKind: detectedKind)
+                }
+            }
             await engine.start()
         }
+
+        #if DIRECT_DISTRIBUTION
+            let isTrusted = { AutoPasteService.isTrusted }
+            let requestAccessibility = { _ = AutoPasteService.requestTrustPrompt() }
+            let openAccessibility = { AutoPasteService.openSettingsPane() }
+            let revealApp = { AutoPasteService.revealAppInFinder() }
+            let openSetupGuide = { AutoPasteService.openSetupGuide() }
+        #else
+            let isTrusted = { false }
+            let requestAccessibility = {}
+            let openAccessibility = {}
+            let revealApp = {}
+            let openSetupGuide = {}
+        #endif
 
         let panel = PanelController(prefs: prefs)
         self.panel = panel
 
-        let hint = PasteHintController(prefs: prefs)
+        let hint = PasteHintController(
+            prefs: prefs,
+            onOpenAccessibilitySettings: openAccessibility,
+            onRevealAppInFinder: revealApp,
+            onOpenSetupGuide: openSetupGuide
+        )
         self.pasteHint = hint
         hint.showForDebugIfRequested()
 
@@ -126,11 +150,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         Task { @MainActor in RichPreview.prewarm() }
 
-        let onboarding = OnboardingController(prefs: prefs, supportsAutoPaste: supportsAutoPaste) {
+        let onboarding = OnboardingController(
+            prefs: prefs,
+            supportsAutoPaste: supportsAutoPaste,
+            isAccessibilityTrusted: isTrusted,
+            onRequestAccessibility: requestAccessibility,
+            onOpenAccessibilitySettings: openAccessibility,
+            onRevealAppInFinder: revealApp,
+            onDismiss: { [weak self] in
+                Task { await self?.engine?.setOnboardingCompleted(true) }
+            }
+        ) {
             [weak self] loadSamples, enableAutoPaste in
             #if DIRECT_DISTRIBUTION
                 prefs.autoPaste = enableAutoPaste
             #endif
+            Task { await self?.engine?.setOnboardingCompleted(true) }
             if loadSamples {
                 Task {
                     await StarterSeed.seedIfEmpty(store)
@@ -140,16 +175,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         self.onboarding = onboarding
         onboarding.showIfNeeded()
-
-        #if DIRECT_DISTRIBUTION
-            let isTrusted = { AutoPasteService.isTrusted }
-            let openAccessibility = { AutoPasteService.openSettingsPane() }
-            let revealApp = { AutoPasteService.revealAppInFinder() }
-        #else
-            let isTrusted = { false }
-            let openAccessibility = {}
-            let revealApp = {}
-        #endif
 
         settings = SettingsController(
             prefs: prefs,
@@ -193,9 +218,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ReviewPrompt.recordCopy(prefs: prefs)
         #if DIRECT_DISTRIBUTION
             let pasted = await AutoPasteService.pasteAfterHide(auto: prefs.autoPaste)
-            if !pasted { hint.showIfNeeded() }
+            if !pasted {
+                hint.showIfNeeded(mode: prefs.autoPaste ? .autoPasteNeedsAccessibility : .copyOnly)
+            }
         #else
-            hint.showIfNeeded()
+            hint.showIfNeeded(mode: .copyOnly)
         #endif
     }
 
@@ -427,9 +454,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             panel.hide()
             return
         }
+        model?.refreshAccessibilityStatus()
         model?.activate()
         panel.show()
         Task { @MainActor in
+            _ = await engine?.refreshAccessState()
             if await engine?.tick() != nil { model?.reload(refreshChrome: true) }
         }
     }

@@ -290,6 +290,7 @@ public struct SettingsView: View {
                 }
                 Button("Reset inline tips & copy hint") {
                     prefs.copyHintDismissed = false
+                    prefs.autoPasteRecoveryDismissedVersion = nil
                     prefs.ocrTipDismissed = false
                     prefs.transformTipDismissed = false
                 }
