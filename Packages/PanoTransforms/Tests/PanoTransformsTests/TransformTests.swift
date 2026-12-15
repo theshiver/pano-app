@@ -35,6 +35,34 @@ import Testing
     #expect(!t.applies(to: "a.b.c"))
 }
 
+@Test func jwtPreservesUnescapedSlashesInURLClaims() throws {
+    // Payload: {"iss":"https://auth.example.com/oauth","sub":"42"}
+    let jwt =
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"
+        + ".eyJpc3MiOiJodHRwczovL2F1dGguZXhhbXBsZS5jb20vb2F1dGgiLCJzdWIiOiI0MiJ9"
+        + ".SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+    let t = JWTTransform()
+    #expect(t.applies(to: jwt))
+    let out = try t.apply(jwt).text
+    #expect(out.contains("https://auth.example.com/oauth"))
+    #expect(!out.contains(#"https:\/\/"#))
+}
+
+@Test func jwtEnforcesDictionaryAlgKeyAndSingleToken() {
+    let t = JWTTransform()
+    // Header {"note":"alg"} has "alg" as a value, not a dictionary key.
+    let valueAlg = "eyJub3RlIjoiYWxnIn0.eyJzdWIiOiI0MiJ9.sig"
+    // Header ["alg"] is a JSON array, not a dictionary.
+    let arrayAlg = "WyJhbGciXQ.eyJzdWIiOiI0MiJ9.sig"
+    // Valid header with non-JSON payload is rejected by JWTTransform (unlike SensitiveScanner).
+    let headerOnly = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.not-valid-json.sig"
+    let multiToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiJ9.sig extra"
+    #expect(!t.applies(to: valueAlg))
+    #expect(!t.applies(to: arrayAlg))
+    #expect(!t.applies(to: headerOnly))
+    #expect(!t.applies(to: multiToken))
+}
+
 @Test func urlDecodesAndEncodes() throws {
     let url = URLTransform()
     let encoded = "https://sahibinden.com/ara?q=arac%20kiralama"

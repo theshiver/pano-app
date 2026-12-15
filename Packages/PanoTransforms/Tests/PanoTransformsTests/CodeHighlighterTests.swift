@@ -15,6 +15,7 @@ import Testing
     let java = "public class Main {\n  public static void main(String[] args) {\n    System.out.println(1);\n  }\n}"
     #expect(CodeHighlighter.detectLanguage(java) == .java)
     #expect(CodeHighlighter.detectLanguage("SELECT name, id FROM users WHERE active = 1 ORDER BY id") == .sql)
+    #expect(CodeHighlighter.detectLanguage("SELECT u.id JOIN orders o ON o.user_id = u.id") == .sql)
 }
 
 @Test func detectsJavaAnnotationStyleController() {

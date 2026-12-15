@@ -1,5 +1,6 @@
 import Foundation
 import PanoStore
+import PanoTransforms
 
 /// Detects secrets in a copied string so they get the short retention rule and are masked
 /// in the list (docs/03-data-model.md). Runs over the text form only, before the row is written.
@@ -42,13 +43,7 @@ public enum SensitiveScanner {
 
     /// Three base64url segments separated by dots, the first decoding to a JSON object with "alg".
     static func looksLikeJWT(_ text: String) -> Bool {
-        guard isSingleToken(text) else { return false }
-        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-        guard parts.count == 3, parts.allSatisfy({ !$0.isEmpty }) else { return false }
-        guard let header = base64urlDecode(String(parts[0])),
-            let json = try? JSONSerialization.jsonObject(with: header) as? [String: Any]
-        else { return false }
-        return json["alg"] != nil
+        ContentHeuristics.hasValidJWTHeader(text)
     }
 
     // MARK: Payment cards
@@ -124,11 +119,5 @@ public enum SensitiveScanner {
     private static func tokens(in text: String) -> [String] {
         text.split(whereSeparator: { $0 == "\n" || $0 == "\t" || $0 == "," || $0 == ";" })
             .map { $0.trimmingCharacters(in: .whitespaces) }
-    }
-
-    private static func base64urlDecode(_ s: String) -> Data? {
-        var b = s.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
-        while b.count % 4 != 0 { b += "=" }
-        return Data(base64Encoded: b)
     }
 }

@@ -16,9 +16,9 @@ One app target, four local Swift packages, no server, no network.
     │ type parsing   │            │ list · preview  │
     │ privacy rules  │            │ settings        │
     │ paste service  │            │ onboarding      │
-    └───────┬────────┘            └────────┬────────┘
-            │                              │
-    ┌───────▼────────┐            ┌────────▼────────┐
+    └───┬─────────┬──┘            └────────┬────────┘
+        │         └───────────────────────┐│
+    ┌───▼────────────┐            ┌───────▼▼────────┐
     │ PanoStore      │            │ PanoTransforms  │
     │ GRDB schema    │            │ json b64 jwt    │
     │ FTS5 queries   │            │ slug url md     │
@@ -27,8 +27,9 @@ One app target, four local Swift packages, no server, no network.
 ```
 
 `PanoTransforms` depends on nothing. `PanoStore` depends on GRDB only.
-`PanoCore` depends on `PanoStore`. `PanoUI` depends on `PanoCore` and
-`PanoTransforms`. The app target depends on all four and owns nothing but wiring.
+`PanoCore` depends on `PanoStore` and `PanoTransforms`. `PanoUI` depends on
+`PanoCore` and `PanoTransforms`. The app target depends on all four and owns
+nothing but wiring.
 
 ## Capture
 

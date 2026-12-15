@@ -1,5 +1,6 @@
 import Foundation
 import PanoStore
+import PanoTransforms
 
 /// Decides a clip's `kind` from the representations present and the text, in the priority
 /// order fixed by docs/02-architecture.md: colour → url → file → image → rich text → plain text.
@@ -13,7 +14,7 @@ public enum ClipClassifier {
         if !utis.isDisjoint(with: PasteboardUTIs.imageUTIs) { return .image }
         // Code detection comes before rich text: editors and IDEs put RTF/HTML on the pasteboard
         // alongside the plain code, so checking richtext first would hide every copied snippet.
-        if let trimmed, isMarkdown(trimmed) || isCode(trimmed) { return .code }
+        if let trimmed, ContentHeuristics.isMarkdown(trimmed) || isCode(trimmed) { return .code }
         if utis.contains(PasteboardUTIs.rtf) || utis.contains(PasteboardUTIs.html) { return .richtext }
         return .text
     }
@@ -33,20 +34,12 @@ public enum ClipClassifier {
         return false
     }
 
-    /// Raw Markdown source (a README, a brief): two or more lines opening with a heading, list, quote
-    /// or fence marker. Checked before code because prose about code trips the code signals.
-    static func isMarkdown(_ text: String) -> Bool {
-        text.ranges(of: /(?m)^ {0,3}(#{1,6} |[-*+] |\d+\. |> |```)/).count >= 2
-    }
-
     /// Conservative code detection: strong structural signals so ordinary prose is not misclassified.
     /// JSON is left as text (its transform handles it); this is for source snippets.
     static func isCode(_ text: String) -> Bool {
         guard text.count >= 12 else { return false }
         if text.hasPrefix("#!") { return true }
-        if (text.hasPrefix("{") || text.hasPrefix("[")),
-            (try? JSONSerialization.jsonObject(with: Data(text.utf8))) != nil
-        {
+        if ContentHeuristics.isJSON(text) {
             return false  // data, not code
         }
         let signals = [
@@ -54,11 +47,7 @@ public enum ClipClassifier {
             "#include", "public ", "private ", "return ", "</", "/>", "() {", ") {", "){", "};",
         ]
         var hits = signals.filter { text.contains($0) }.count
-        let lower = text.lowercased()
-        // A statement keyword at line start plus a clause word; substring matches alone hit ordinary prose.
-        if lower.contains(/(?m)^\s*(select|insert into|update|delete from)\b/),
-            lower.contains(/\s(from|where|set|values)\s/)
-        {
+        if ContentHeuristics.isSQL(text) {
             hits += 2
         }
         let codeyLines = text.split(separator: "\n").filter {

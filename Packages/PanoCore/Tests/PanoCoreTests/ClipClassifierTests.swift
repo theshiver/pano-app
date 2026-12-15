@@ -1,4 +1,5 @@
 import PanoStore
+import PanoTransforms
 import Testing
 
 @testable import PanoCore
@@ -49,4 +50,10 @@ import Testing
     let prose = "Please update the ticket from where we left it, and select the class you want."
     #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: prose) == .text)
     #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: "SELECT id FROM users WHERE x = 1;") == .code)
+}
+
+@Test func sqlJoinParityBetweenClassifierAndHighlighter() {
+    let query = "SELECT u.id JOIN orders o ON o.user_id = u.id"
+    #expect(ClipClassifier.kind(utis: ["public.utf8-plain-text"], text: query) == .code)
+    #expect(CodeHighlighter.detectLanguage(query) == .sql)
 }

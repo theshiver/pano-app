@@ -28,6 +28,19 @@ import Testing
     #expect(SensitiveScanner.classify("www.example.com") == .none)
 }
 
+@Test func jwtMaskingRemainsHeaderOnlyAndEnforcesAlgKey() {
+    // Header-only over-detection: valid {"alg":"HS256","typ":"JWT"} header with non-JSON payload is still masked.
+    let headerOnly = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.not-valid-json.sig"
+    #expect(SensitiveScanner.classify(headerOnly) == .secret)
+
+    // Header without an "alg" dictionary key or with embedded whitespace must not be masked.
+    let valueAlg = "eyJub3RlIjoiYWxnIn0.eyJzdWIiOiI0MiJ9.sig"
+    let arrayAlg = "WyJhbGciXQ.eyJzdWIiOiI0MiJ9.sig"
+    #expect(SensitiveScanner.classify(valueAlg) == .none)
+    #expect(SensitiveScanner.classify(arrayAlg) == .none)
+    #expect(SensitiveScanner.classify("\(headerOnly) trailing") == .none)
+}
+
 @Test func detectsLuhnValidCard() {
     #expect(SensitiveScanner.classify("4242 4242 4242 4242") == .financial)  // Stripe test Visa
     #expect(SensitiveScanner.classify("5555555555554444") == .financial)  // Mastercard test
