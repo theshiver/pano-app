@@ -118,3 +118,36 @@ import Testing
     #expect(!md.applies(to: "plain sentence, nothing to strip"))
     #expect(!md.applies(to: "a * b"))
 }
+
+@Test func markdownAllowsOnlySafeLinkSchemes() throws {
+    let md = MarkdownTransform()
+
+    let allowed = try md.apply(
+        "[http](http://example.com) [https](https://example.com) [mail](mailto:hi@example.com) "
+            + "[upper](HTTPS://example.com/path)")
+    let allowedHTML = try #require(allowed.html)
+    #expect(allowedHTML.contains("<a href=\"http://example.com\">http</a>"))
+    #expect(allowedHTML.contains("<a href=\"https://example.com\">https</a>"))
+    #expect(allowedHTML.contains("<a href=\"mailto:hi@example.com\">mail</a>"))
+    #expect(allowedHTML.lowercased().contains("<a href=\"https://example.com/path\">upper</a>"))
+
+    let disallowedCases = [
+        "[marker link](javascript:void(0))",
+        "[mixed](JaVaScRiPt:alert(1))",
+        "[data](data:text/plain;base64,SGVsbG8=)",
+        "[local](file:///etc/hosts)",
+        "[vb](vbscript:msgbox(1))",
+        "[custom](myapp://open)",
+        "[relative](/etc/hosts)",
+    ]
+    for input in disallowedCases {
+        let out = try md.apply(input)
+        let html = try #require(out.html)
+        #expect(!html.contains("<a "))
+        #expect(!html.contains("href="))
+    }
+
+    let escaped = try md.apply("[1 < 2 & \"3\"](javascript:void(0))")
+    #expect(escaped.text == "1 < 2 & \"3\"")
+    #expect(escaped.html == "<p>1 &lt; 2 &amp; &quot;3&quot;</p>")
+}

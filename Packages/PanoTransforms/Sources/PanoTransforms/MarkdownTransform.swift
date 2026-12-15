@@ -12,6 +12,8 @@ public struct MarkdownTransform: Transform {
     private static let markup =
         #"(?m)^\s{0,3}(#{1,6}\s|[-*+]\s|\d+\.\s|>\s?|```)|\*\*|__|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)"#
 
+    private static let allowedSchemes: Set<String> = ["http", "https", "mailto"]
+
     public func applies(to text: String) -> Bool {
         text.range(of: Self.markup, options: .regularExpression) != nil
     }
@@ -72,7 +74,9 @@ public struct MarkdownTransform: Transform {
                     if inline.contains(.code) { piece = "<code>\(piece)</code>" }
                     if inline.contains(.emphasized) { piece = "<em>\(piece)</em>" }
                     if inline.contains(.stronglyEmphasized) { piece = "<strong>\(piece)</strong>" }
-                    if let link = run.link { piece = "<a href=\"\(Self.escape(link.absoluteString))\">\(piece)</a>" }
+                    if let link = run.link, Self.isAllowedLink(link) {
+                        piece = "<a href=\"\(Self.escape(link.absoluteString))\">\(piece)</a>"
+                    }
                 }
                 body += piece
             }
@@ -97,6 +101,11 @@ public struct MarkdownTransform: Transform {
         flush()
         for closed in openLists.reversed() { html += "</\(closed.tag)>" }
         return TransformOutput(text, html: html)
+    }
+
+    private static func isAllowedLink(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return allowedSchemes.contains(scheme)
     }
 
     private static func escape(_ s: String) -> String {
