@@ -15,7 +15,6 @@ private func makeClipItem(id: Int64, kind: Clip.Kind = .text, content: String?) 
         sourceName: nil,
         isPinned: false,
         isMasked: false,
-        sensitivity: .none,
         copyCount: 1,
         lastSeenAt: Date(),
         ocrText: nil

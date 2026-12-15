@@ -604,7 +604,7 @@ private func verifyFTSIntegrity(in folder: URL) throws {
     do {
         let dbQueue = try DatabaseQueue(path: dbPath)
         try Migrations.migrator().migrate(dbQueue, upTo: "v1.1-indexes")
-        let preMigrationSQL = try dbQueue.read { db in
+        let preMigrationSQL = try await dbQueue.read { db in
             try String.fetchOne(
                 db,
                 sql: "SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'clip_au'"
