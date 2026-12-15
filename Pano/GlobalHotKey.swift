@@ -1,5 +1,4 @@
 import Carbon.HIToolbox
-import Foundation
 
 /// Registers a system-wide hotkey with Carbon's `RegisterEventHotKey`, which works inside the App
 /// Sandbox and raises no permission prompt — unlike Input Monitoring (docs/04-permissions.md).

@@ -7,15 +7,45 @@ import PanoStore
 @MainActor
 @Observable
 public final class ExclusionModel {
-    public var apps: [ExcludedApp] = []
-    private let onAdd: () -> Void
-    private let onRemove: (String) -> Void
+    public struct RunningApp: Sendable, Identifiable, Equatable, Hashable {
+        public let bundleId: String
+        public let displayName: String
 
-    public init(onAdd: @escaping () -> Void, onRemove: @escaping (String) -> Void) {
+        public var id: String { bundleId }
+
+        public init(bundleId: String, displayName: String) {
+            self.bundleId = bundleId
+            self.displayName = displayName
+        }
+    }
+
+    public var apps: [ExcludedApp] = []
+    public var runningApps: [RunningApp] = []
+    public var feedbackMessage: String?
+
+    private let onAdd: () -> Void
+    private let onAddRunningApp: (RunningApp) -> Void
+    private let onUpdateKinds: (String, Set<Clip.Kind>?) -> Void
+    private let onRemove: (String) -> Void
+    private let onRefreshRunningApps: () -> Void
+
+    public init(
+        onAdd: @escaping () -> Void,
+        onAddRunningApp: @escaping (RunningApp) -> Void = { _ in },
+        onUpdateKinds: @escaping (String, Set<Clip.Kind>?) -> Void = { _, _ in },
+        onRemove: @escaping (String) -> Void,
+        onRefreshRunningApps: @escaping () -> Void = {}
+    ) {
         self.onAdd = onAdd
+        self.onAddRunningApp = onAddRunningApp
+        self.onUpdateKinds = onUpdateKinds
         self.onRemove = onRemove
+        self.onRefreshRunningApps = onRefreshRunningApps
     }
 
     public func add() { onAdd() }
+    public func addRunningApp(_ app: RunningApp) { onAddRunningApp(app) }
+    public func updateKinds(for bundleId: String, kinds: Set<Clip.Kind>?) { onUpdateKinds(bundleId, kinds) }
     public func remove(_ bundleId: String) { onRemove(bundleId) }
+    public func refreshRunningApps() { onRefreshRunningApps() }
 }
