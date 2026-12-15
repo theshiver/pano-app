@@ -3,11 +3,19 @@ import PanoTransforms
 import SwiftUI
 
 struct PreviewPane: View {
+    private enum RichLoadState {
+        case loading
+        case loaded(AttributedString)
+        case failed
+    }
+
     @Bindable var model: PanelModel
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var highlighted: (id: Int64, theme: String, result: CodeText.Result)?
-    @State private var rich: (id: Int64, text: AttributedString)?
+    @State private var resolvedThemeColors: (theme: String, colors: CodeText.ThemeColors)?
+    @State private var richState: (id: Int64, state: RichLoadState)?
     @State private var markdownRendered: (key: String, text: AttributedString)?
 
     var body: some View {
@@ -118,14 +126,20 @@ struct PreviewPane: View {
                 cachedCode
                 ?? (wantsCode && highlighted?.id == item.id && highlighted?.theme == model.syntaxTheme
                     ? highlighted?.result : nil)
+            let themeColors: CodeText.ThemeColors? =
+                wantsCode
+                ? (PreviewCache.shared.themeColors(for: model.syntaxTheme)
+                    ?? (resolvedThemeColors?.theme == model.syntaxTheme ? resolvedThemeColors?.colors : nil))
+                : nil
+            let codeBackground: Color = code?.background ?? themeColors?.background ?? .clear
+            let metaForeground: Color =
+                (code?.foreground ?? themeColors?.foreground)?.opacity(0.7)
+                ?? Theme.secondary(scheme, contrast: contrast)
 
             let cachedRich =
                 (item.kind == .richtext && model.activeTransform == nil)
                 ? PreviewCache.shared.rich(for: item.id) : nil
-            let resolvedRich =
-                cachedRich
-                ?? (item.kind == .richtext && model.activeTransform == nil && rich?.id == item.id
-                    ? rich?.text : nil)
+            let resolvedRichState = self.resolvedRichState(for: item.id, cached: cachedRich)
 
             let mdKey = "\(item.id)-\(model.activeTransformId ?? "")"
             let cachedMarkdown = (model.transformOutput?.html != nil) ? PreviewCache.shared.markdown(for: item.id) : nil
@@ -145,37 +159,60 @@ struct PreviewPane: View {
                                 Text(preview.text).font(Theme.previewBody)
                             }
                         } else if item.kind == .richtext, model.activeTransform == nil {
-                            if let resolvedRich {
-                                Text(resolvedRich)
-                            } else {
+                            switch resolvedRichState {
+                            case .loaded(let attributed):
+                                Text(attributed)
+                            case .failed:
+                                Text(preview.text)
+                                    .font(Theme.previewBody)
+                            case .loading:
                                 ProgressView()
                                     .controlSize(.small)
                                     .frame(maxWidth: .infinity, minHeight: 80, alignment: .center)
+                                    .accessibilityLabel("Loading rich text preview")
                             }
                         } else {
                             Text(preview.text)
                                 .font(Theme.previewBody)
+                                .foregroundStyle(themeColors?.foreground ?? Color.primary)
                         }
                     }
                     .textSelection(.enabled)
                     if preview.cutLines > 0 {
                         Text("… \(preview.cutLines) more lines — the whole clip is copied")
                             .font(Theme.rowMeta)
-                            .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
+                            .foregroundStyle(metaForeground)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
             }
-            .background(code?.background ?? .clear)
+            .background(codeBackground)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.12), value: code != nil)
             .id(model.activeTransformId ?? "raw")
+            .task(id: "theme-\(model.syntaxTheme)-\(wantsCode)") {
+                guard wantsCode else { return }
+                let theme = model.syntaxTheme
+                if let cached = PreviewCache.shared.themeColors(for: theme) {
+                    resolvedThemeColors = (theme, cached)
+                    return
+                }
+                if let colors = await CodeText.shared.themeColors(for: theme), !Task.isCancelled {
+                    PreviewCache.shared.setThemeColors(colors, for: theme)
+                    resolvedThemeColors = (theme, colors)
+                }
+            }
             .task(id: "rich-\(item.id)") {
                 guard item.kind == .richtext, PreviewCache.shared.rich(for: item.id) == nil else { return }
+                richState = (item.id, .loading)
                 let payload = await model.payload(for: item.id, utis: RichPreview.utis)
                 guard !Task.isCancelled else { return }
-                if let text = RichPreview.attributed(payload: payload), !Task.isCancelled {
+                if let text = RichPreview.attributed(payload: payload) {
+                    guard !Task.isCancelled else { return }
                     PreviewCache.shared.setRich(text, for: item.id)
-                    rich = (item.id, text)
+                    richState = (item.id, .loaded(text))
+                } else if !Task.isCancelled {
+                    richState = (item.id, .failed)
                 }
             }
             .task(id: "md-\(mdKey)") {
@@ -269,6 +306,12 @@ struct PreviewPane: View {
 
     private func wantsHighlight(_ item: ClipListItem) -> Bool {
         model.highlightCode && model.activeTransform == nil && item.kind == .code && item.content != nil
+    }
+
+    private func resolvedRichState(for id: Int64, cached: AttributedString?) -> RichLoadState {
+        if let cached { return .loaded(cached) }
+        if let richState, richState.id == id { return richState.state }
+        return .loading
     }
 
     private func colourFormats(_ formats: [TransformOutput.Format]) -> some View {
@@ -387,16 +430,22 @@ private struct ImagePreview: View {
                 }
                 .padding(14)
 
-                if loaded || PreviewCache.shared.image(for: item.id) != nil, model.ocrEnabled,
-                    let ocr = item.ocrText ?? item.content, !ocr.isEmpty
+                if loaded || PreviewCache.shared.image(for: item.id) != nil,
+                    model.hasImage(item), model.ocrEnabled
                 {
-                    Divider()
-                    Text(ocr)
-                        .font(Theme.rowMeta)
-                        .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
+                    if let ocr = item.ocrText, !ocr.isEmpty {
+                        Divider()
+                        Text(ocr)
+                            .font(Theme.rowMeta)
+                            .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(14)
+                            .accessibilityLabel("Extracted image text")
+                    } else if let status = model.ocrStatus(for: item.id) {
+                        Divider()
+                        ocrStatusView(status)
+                    }
                 }
             }
         }
@@ -420,6 +469,48 @@ private struct ImagePreview: View {
                 }
             }
             if !Task.isCancelled { loaded = true }
+        }
+    }
+
+    @ViewBuilder private func ocrStatusView(_ status: OCRStatus) -> some View {
+        switch status {
+        case .scanning:
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("Scanning text…")
+                    .font(Theme.rowMeta)
+                    .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Scanning text in image")
+        case .empty:
+            Text("No text found in image")
+                .font(Theme.rowMeta)
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .accessibilityLabel("No text found in image")
+        case .failed:
+            HStack(spacing: 8) {
+                Text("Couldn't read text from image")
+                    .font(Theme.rowMeta)
+                    .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
+                Spacer(minLength: 8)
+                Button("Retry") {
+                    model.retryOCR(for: item.id)
+                }
+                .font(Theme.chipFont)
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.accent)
+                .focusable(false)
+                .pointer()
+                .accessibilityLabel("Retry reading text from image")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
         }
     }
 }

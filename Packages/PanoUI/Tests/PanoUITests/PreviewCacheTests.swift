@@ -26,7 +26,7 @@ private func makeImage() -> NSImage {
 }
 
 private func makeHighlight(_ text: String) -> CodeText.Result {
-    CodeText.Result(text: AttributedString(text), background: .clear)
+    CodeText.Result(text: AttributedString(text), background: .clear, foreground: .primary)
 }
 
 @MainActor

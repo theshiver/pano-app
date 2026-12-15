@@ -4,6 +4,12 @@ import PanoCore
 import PanoStore
 import PanoTransforms
 
+public enum OCRStatus: Sendable, Equatable {
+    case scanning
+    case empty
+    case failed
+}
+
 @MainActor
 @Observable
 public final class PanelModel {
@@ -36,6 +42,10 @@ public final class PanelModel {
     public private(set) var selectedId: Int64? {
         didSet {
             if selectedId != oldValue {
+                // The scan keeps running so its text still becomes searchable; only the indicator goes.
+                if let oldValue, ocrStatusByClipId[oldValue] == .scanning {
+                    ocrStatusByClipId.removeValue(forKey: oldValue)
+                }
                 recomputeAvailableTransforms()
                 activeTransformId = renderMarkdown && selectedIsMarkdown ? "markdown" : nil
                 recomputeTransformOutput()
@@ -77,12 +87,19 @@ public final class PanelModel {
 
     public private(set) var focusRequests = 0
     public func requestSearchFocus() { focusRequests += 1 }
+    public private(set) var ocrStatusByClipId: [Int64: OCRStatus] = [:]
+    public func ocrStatus(for id: Int64) -> OCRStatus? { ocrStatusByClipId[id] }
 
     private let store: Store
     private let actions: PanelActions
     private var reloadTask: Task<Void, Never>?
     @ObservationIgnored private var suppressFilterReloads = false
     @ObservationIgnored var onReload: ((ReloadScope) -> Void)?
+    private var ocrTasks: [Int64: Task<Void, Never>] = [:]
+    private var ocrTaskTokens: [Int64: UUID] = [:]
+    var recognizeText: @Sendable (Data) async -> OCRResult = { data in
+        await OCRService.recognizeText(in: data)
+    }
 
     public init(store: Store, actions: PanelActions) {
         self.store = store
@@ -104,6 +121,15 @@ public final class PanelModel {
             selectedPinboardId = nil
         }
         reload(selectTop: true, scope: .all)
+    }
+
+    public func clearFilters() {
+        withoutFilterReloads {
+            query = ""
+            selectedAppId = nil
+            selectedPinboardId = nil
+        }
+        reload(selectTop: true, scope: .items)
     }
 
     public func reload(selectTop: Bool = false, scope: ReloadScope = .all) {
@@ -352,16 +378,73 @@ public final class PanelModel {
     public func toggleOCR() {
         ocrEnabled.toggle()
         onOCRChanged?(ocrEnabled)
-        guard ocrEnabled, let item = selectedItem, item.ocrText == nil else { return }
-        let id = item.id
-        Task {
-            guard let image = (try? await store.firstPayload(of: id, utis: PasteboardUTIs.imageUTIs))?.data,
-                let text = await OCRService.recognizeText(in: image)
-            else { return }
-            try? await store.setOCRText(text, id: id)
-            prefs?.usedPowerFeature = true
-            reload(scope: .items)
+        if !ocrEnabled {
+            cancelAllOCRTasks()
+            return
         }
+        guard let item = selectedItem, hasImage(item), item.ocrText == nil else { return }
+        runOCR(for: item.id)
+    }
+
+    public func retryOCR(for id: Int64) {
+        guard ocrEnabled else { return }
+        ocrStatusByClipId.removeValue(forKey: id)
+        runOCR(for: id)
+    }
+
+    private func runOCR(for id: Int64) {
+        ocrTasks[id]?.cancel()
+        let token = UUID()
+        ocrTaskTokens[id] = token
+        ocrStatusByClipId[id] = .scanning
+        let recognizer = recognizeText
+        ocrTasks[id] = Task { [weak self] in
+            guard let self else { return }
+            let image = (try? await self.store.firstPayload(of: id, utis: PasteboardUTIs.imageUTIs))?.data
+            guard !Task.isCancelled, self.ocrTaskTokens[id] == token else { return }
+            guard self.ocrEnabled, let image else {
+                self.clearOCRTaskIfCurrent(id: id, token: token, clearScanning: true)
+                return
+            }
+            let result = await recognizer(image)
+            guard !Task.isCancelled, self.ocrTaskTokens[id] == token else { return }
+            self.clearOCRTaskIfCurrent(id: id, token: token, clearScanning: true)
+            switch result {
+            case .text(let text):
+                try? await self.store.setOCRText(text, id: id)
+                self.prefs?.usedPowerFeature = true
+                self.reload(scope: .items)
+            case .empty:
+                if self.selectedId == id { self.ocrStatusByClipId[id] = .empty }
+            case .failed:
+                if self.selectedId == id { self.ocrStatusByClipId[id] = .failed }
+            }
+        }
+    }
+
+    private func clearOCRTaskIfCurrent(id: Int64, token: UUID, clearScanning: Bool) {
+        guard ocrTaskTokens[id] == token else { return }
+        ocrTasks.removeValue(forKey: id)
+        ocrTaskTokens.removeValue(forKey: id)
+        if clearScanning, ocrStatusByClipId[id] == .scanning {
+            ocrStatusByClipId.removeValue(forKey: id)
+        }
+    }
+
+    private func cancelInFlightOCR(for id: Int64) {
+        ocrTasks[id]?.cancel()
+        ocrTasks.removeValue(forKey: id)
+        ocrTaskTokens.removeValue(forKey: id)
+        if ocrStatusByClipId[id] == .scanning {
+            ocrStatusByClipId.removeValue(forKey: id)
+        }
+    }
+
+    private func cancelAllOCRTasks() {
+        for task in ocrTasks.values { task.cancel() }
+        ocrTasks.removeAll()
+        ocrTaskTokens.removeAll()
+        ocrStatusByClipId = ocrStatusByClipId.filter { $0.value != .scanning }
     }
 
     private var selectedIsMarkdown: Bool {
@@ -444,6 +527,8 @@ public final class PanelModel {
     }
 
     public func deleteItem(_ id: Int64) {
+        cancelInFlightOCR(for: id)
+        ocrStatusByClipId.removeValue(forKey: id)
         PreviewCache.shared.invalidate(id: id)
         let boardId = selectedPinboardId
         Task {

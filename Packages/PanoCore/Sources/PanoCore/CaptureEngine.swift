@@ -114,7 +114,7 @@ public actor CaptureEngine {
         let store = store
         let onChange = onChange
         Task.detached(priority: .utility) {
-            guard let text = await OCRService.recognizeText(in: imageData) else { return }
+            guard case .text(let text) = await OCRService.recognizeText(in: imageData) else { return }
             try? await store.setOCRText(text, id: id)
             onChange?()
         }
