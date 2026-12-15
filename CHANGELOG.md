@@ -6,6 +6,42 @@ All notable changes to Pano are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-15
+
+### Added
+
+- Turkish interface. Pano follows the system language; English stays the default.
+- Reveal a hidden secret for 15 seconds with ⌘R. Hidden clips also show how long
+  they have left.
+- Excluded apps can be limited to specific clip types (text, code, images and so
+  on), and can be added from a list of running apps or by picking several at once.
+- VoiceOver actions on clips (paste or copy, plain text, pin, delete), clearer
+  labels, and support for Increase Contrast and Reduce Motion in the panel.
+- The panel shows the active filter with a Clear button, and image previews say
+  whether text is being read, was not found, or failed, with Retry.
+- Direct build: update downloads can be cancelled and retried, with plain error
+  messages. Onboarding now asks before turning on automatic update checks.
+
+### Fixed
+
+- The last thing copied while capture was paused is no longer recorded when
+  capture resumes.
+- Hidden secrets no longer match searches, and can no longer be pinned or added to
+  a pinboard, which kept them past their expiry.
+- Deleted clips are overwritten on disk instead of lingering in free database
+  pages, and the history folder is readable only by your user account.
+- Copied HTML is stripped of images, scripts and styles before it is previewed, and
+  rendered Markdown keeps only `http`, `https` and `mailto` links.
+- Rich text previews that cannot be rendered fall back to plain text instead of
+  spinning forever.
+- The source-app rail filters by the exact app, so Safari no longer includes Safari
+  Technology Preview.
+
+### Changed
+
+- Large clips no longer stall the panel: transforms run in the background, reads no
+  longer wait for writes, and filters and the app rail use dedicated indexes.
+
 ## [1.1.2] - 2026-11-30
 
 ### Added

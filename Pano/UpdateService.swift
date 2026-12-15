@@ -26,6 +26,8 @@
             dismissedBadgeVersion: prefs.dismissedUpdateVersion,
             onCheck: { [weak self] in self?.check(userInitiated: true) },
             onInstall: { [weak self] in self?.installAvailable() },
+            onCancelDownload: { [weak self] in self?.cancelDownload() },
+            onDismissInstaller: { [weak self] in self?.dismissOpenedInstaller() },
             onDismissBadge: { [weak self] version in
                 self?.prefs.dismissedUpdateVersion = version
                 self?.onStatusChanged()
@@ -93,6 +95,20 @@
             }
         }
 
+        func cancelDownload() {
+            guard case .downloading(let release, _) = model.status else { return }
+            activeTask?.cancel()
+            activeTask = nil
+            model.status = .available(release)
+            onStatusChanged()
+        }
+
+        func dismissOpenedInstaller() {
+            guard case .openedInstaller = model.status else { return }
+            model.status = .idle
+            onStatusChanged()
+        }
+
         // MARK: Check
 
         private func performCheck(userInitiated: Bool) async {
@@ -131,10 +147,12 @@
                 onStatusChanged()
             } catch is CancellationError {
                 return
+            } catch let urlError as URLError where urlError.code == .cancelled {
+                return
             } catch {
                 if userInitiated {
                     model.status = .failed(
-                        message: error.localizedDescription,
+                        message: Self.userFacingMessage(for: error, context: .check),
                         fallbackURL: Self.releasesPageURL
                     )
                     onStatusChanged()
@@ -251,10 +269,17 @@
 
                 _ = try await downloadDMG(from: downloadURL, to: dmgURL) { [weak self] progress in
                     Task { @MainActor [weak self] in
-                        self?.model.status = .downloading(release, progress: progress)
+                        guard let self,
+                            case .downloading(let currentRelease, _) = self.model.status,
+                            currentRelease == release
+                        else {
+                            return
+                        }
+                        self.model.status = .downloading(release, progress: progress)
                     }
                 }
 
+                try Task.checkCancellation()
                 model.status = .installing(release)
                 onStatusChanged()
 
@@ -300,9 +325,13 @@
                 try? FileManager.default.removeItem(at: tempDir)
                 NSWorkspace.shared.open(downloadsURL)
 
+                let installerName = downloadsURL.lastPathComponent
                 model.status = .openedInstaller(
                     release,
-                    message: "Opened \(downloadsURL.lastPathComponent). Drag Pano to Applications to finish updating."
+                    message: String(
+                        localized:
+                            "Opened \(installerName). Drag Pano to Applications to finish updating."
+                    )
                 )
                 onStatusChanged()
             } catch is CancellationError {
@@ -322,8 +351,9 @@
                 }
                 try? FileManager.default.removeItem(at: tempDir)
                 model.status = .failed(
-                    message: error.localizedDescription,
-                    fallbackURL: release.releasePageURL
+                    message: Self.userFacingMessage(for: error, context: .install),
+                    fallbackURL: release.releasePageURL,
+                    release: release
                 )
                 onStatusChanged()
             }
@@ -345,12 +375,16 @@
             defer { session.finishTasksAndInvalidate() }
 
             let task = session.downloadTask(with: url)
-            return try await withTaskCancellationHandler {
-                try await withCheckedThrowingContinuation { continuation in
-                    delegate.start(task: task, continuation: continuation)
+            do {
+                return try await withTaskCancellationHandler {
+                    try await withCheckedThrowingContinuation { continuation in
+                        delegate.start(task: task, continuation: continuation)
+                    }
+                } onCancel: {
+                    task.cancel()
                 }
-            } onCancel: {
-                task.cancel()
+            } catch let urlError as URLError where urlError.code == .cancelled {
+                throw CancellationError()
             }
         }
 
@@ -526,6 +560,83 @@
                 }
             }
         }
+
+        private enum ErrorContext {
+            case check
+            case install
+        }
+
+        private static func userFacingMessage(for error: Error, context: ErrorContext) -> String {
+            if let updateError = error as? UpdateError {
+                switch updateError {
+                case .invalidResponse:
+                    return String(localized: "Could not read update information from GitHub. Try again later.")
+                case .httpStatus(let code):
+                    switch code {
+                    case 403, 429:
+                        return String(
+                            localized: "GitHub temporarily limited update checks. Try again in a few minutes.")
+                    case 404:
+                        return String(localized: "No release was found on GitHub. Open Releases to check manually.")
+                    case 500..<600:
+                        return String(localized: "GitHub is temporarily unavailable. Try again in a few minutes.")
+                    default:
+                        return String(localized: "Could not reach GitHub for updates. Try again later.")
+                    }
+                case .mountFailed:
+                    return String(
+                        localized: "Could not open the downloaded update. Try again or download it from Releases.")
+                case .invalidArchive:
+                    return String(
+                        localized: "The downloaded update appears incomplete. Try again or download it from Releases.")
+                case .verificationFailed:
+                    return String(
+                        localized: "Could not verify the downloaded update. Try again or download it from Releases.")
+                case .installFailed:
+                    return String(
+                        localized: "Could not finish installing the update. Try again or download it from Releases.")
+                }
+            }
+
+            if let urlError = error as? URLError {
+                switch urlError.code {
+                case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
+                    return String(localized: "You appear to be offline. Connect to the internet and try again.")
+                case .timedOut:
+                    return String(localized: "The connection timed out. Check your internet connection and try again.")
+                case .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
+                    return String(localized: "Could not reach GitHub. Check your internet connection and try again.")
+                case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
+                    .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid:
+                    return String(localized: "Could not establish a secure connection to GitHub.")
+                default:
+                    return context == .check
+                        ? String(localized: "Could not check for updates right now. Try again later.")
+                        : String(localized: "Could not download the update right now. Try again or open Releases.")
+                }
+            }
+
+            if error is DecodingError {
+                return String(localized: "Could not read update information from GitHub. Try again later.")
+            }
+
+            if let cocoaError = error as? CocoaError {
+                switch cocoaError.code {
+                case .fileWriteOutOfSpace:
+                    return String(localized: "There is not enough free disk space to install the update.")
+                case .fileWriteNoPermission, .fileReadNoPermission:
+                    return String(
+                        localized:
+                            "Pano does not have permission to save the update. Download it from Releases instead.")
+                default:
+                    break
+                }
+            }
+
+            return context == .check
+                ? String(localized: "Could not check for updates right now. Try again later.")
+                : String(localized: "Could not install the update right now. Try again or open Releases.")
+        }
     }
 
     private struct GitHubRelease: Decodable {
@@ -556,30 +667,13 @@
         }
     }
 
-    private enum UpdateError: LocalizedError {
+    private enum UpdateError: Error {
         case invalidResponse
         case httpStatus(Int)
         case mountFailed
         case invalidArchive
         case verificationFailed
         case installFailed
-
-        var errorDescription: String? {
-            switch self {
-            case .invalidResponse:
-                return "Could not read release information from GitHub."
-            case .httpStatus(let code):
-                return "Update check failed (HTTP \(code))."
-            case .mountFailed:
-                return "Could not open the downloaded disk image."
-            case .invalidArchive:
-                return "The downloaded disk image did not contain Pano.app."
-            case .verificationFailed:
-                return "Update signature verification failed."
-            case .installFailed:
-                return "Could not stage the new version for installation."
-            }
-        }
     }
 
     private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
@@ -610,7 +704,7 @@
         ) {
             let progress: Double? =
                 totalBytesExpectedToWrite > 0
-                ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+                ? min(max(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite), 0), 1)
                 : nil
             onProgress(progress)
         }

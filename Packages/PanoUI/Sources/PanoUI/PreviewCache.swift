@@ -4,89 +4,160 @@ import PanoStore
 import PanoTransforms
 import SwiftUI
 
+private struct BoundedCache<Key: Hashable, Value> {
+    private var dict: [Key: Value] = [:]
+    private var order: [Key] = []
+    let limit: Int
+
+    init(limit: Int) {
+        self.limit = limit
+    }
+
+    func value(for key: Key) -> Value? {
+        dict[key]
+    }
+
+    mutating func insert(_ value: Value, for key: Key) {
+        dict[key] = value
+        order.removeAll { $0 == key }
+        order.append(key)
+        while order.count > limit {
+            let evicted = order.removeFirst()
+            dict.removeValue(forKey: evicted)
+        }
+    }
+
+    mutating func removeValue(forKey key: Key) {
+        dict.removeValue(forKey: key)
+        order.removeAll { $0 == key }
+    }
+
+    mutating func removeAll(where shouldRemove: (Key) -> Bool) {
+        var kept: [Key] = []
+        kept.reserveCapacity(order.count)
+        for key in order {
+            if shouldRemove(key) {
+                dict.removeValue(forKey: key)
+            } else {
+                kept.append(key)
+            }
+        }
+        order = kept
+    }
+
+    mutating func removeAll() {
+        dict.removeAll()
+        order.removeAll()
+    }
+}
+
 @MainActor
 public final class PreviewCache {
     public static let shared = PreviewCache()
 
-    private var richTexts: [Int64: AttributedString] = [:]
-    private var richOrder: [Int64] = []
+    init() {}
 
     private struct HighlightKey: Hashable {
         let id: Int64
         let theme: String
     }
-    private var highlights: [HighlightKey: CodeText.Result] = [:]
-    private var highlightOrder: [HighlightKey] = []
+    private var themeColorsByName: [String: CodeText.ThemeColors] = [:]
 
-    private var markdownTexts: [Int64: AttributedString] = [:]
-    private var markdownOrder: [Int64] = []
+    private var richTexts = BoundedCache<Int64, AttributedString>(limit: 40)
+    private var highlights = BoundedCache<HighlightKey, CodeText.Result>(limit: 40)
+    private var markdownTexts = BoundedCache<Int64, AttributedString>(limit: 40)
+    private var images = BoundedCache<Int64, NSImage>(limit: 30)
+    private var thumbnails = BoundedCache<Int64, NSImage>(limit: 120)
+    private var languages = BoundedCache<Int64, CodeHighlighter.Language?>(limit: 400)
+    private var swatches = BoundedCache<Int64, Color?>(limit: 400)
 
-    private var images: [Int64: NSImage] = [:]
-    private var imageOrder: [Int64] = []
+    private var availableTransformIds = BoundedCache<Int64, [String]>(limit: 200)
 
-    private var thumbnails: [Int64: NSImage] = [:]
-    private var thumbnailOrder: [Int64] = []
-
-    private var languages: [Int64: CodeHighlighter.Language?] = [:]
-    private var languageOrder: [Int64] = []
-
-    private var swatches: [Int64: Color?] = [:]
-    private var swatchOrder: [Int64] = []
+    private struct TransformOutputKey: Hashable {
+        let id: Int64
+        let transformId: String
+    }
+    private var transformOutputs = BoundedCache<TransformOutputKey, TransformOutput>(limit: 40)
 
     private var appIcons: [String: NSImage] = [:]
 
     func rich(for id: Int64) -> AttributedString? {
-        richTexts[id]
+        richTexts.value(for: id)
     }
 
     func setRich(_ value: AttributedString, for id: Int64) {
-        insert(value, key: id, dict: &richTexts, order: &richOrder, limit: 40)
+        richTexts.insert(value, for: id)
     }
 
     func highlight(for id: Int64, theme: String) -> CodeText.Result? {
-        highlights[HighlightKey(id: id, theme: theme)]
+        highlights.value(for: HighlightKey(id: id, theme: theme))
     }
 
     func setHighlight(_ value: CodeText.Result, for id: Int64, theme: String) {
-        insert(value, key: HighlightKey(id: id, theme: theme), dict: &highlights, order: &highlightOrder, limit: 40)
+        highlights.insert(value, for: HighlightKey(id: id, theme: theme))
+        themeColorsByName[theme] = CodeText.ThemeColors(background: value.background, foreground: value.foreground)
+    }
+
+    func themeColors(for theme: String) -> CodeText.ThemeColors? {
+        themeColorsByName[theme]
+    }
+
+    func setThemeColors(_ value: CodeText.ThemeColors, for theme: String) {
+        themeColorsByName[theme] = value
     }
 
     func markdown(for id: Int64) -> AttributedString? {
-        markdownTexts[id]
+        markdownTexts.value(for: id)
     }
 
     func setMarkdown(_ value: AttributedString, for id: Int64) {
-        insert(value, key: id, dict: &markdownTexts, order: &markdownOrder, limit: 40)
+        markdownTexts.insert(value, for: id)
     }
 
     func image(for id: Int64) -> NSImage? {
-        images[id]
+        images.value(for: id)
     }
 
     func setImage(_ value: NSImage, for id: Int64) {
-        insert(value, key: id, dict: &images, order: &imageOrder, limit: 30)
+        images.insert(value, for: id)
     }
 
     func thumbnail(for id: Int64) -> NSImage? {
-        thumbnails[id]
+        thumbnails.value(for: id)
     }
 
     func setThumbnail(_ value: NSImage, for id: Int64) {
-        insert(value, key: id, dict: &thumbnails, order: &thumbnailOrder, limit: 120)
+        thumbnails.insert(value, for: id)
     }
 
     func language(for item: ClipListItem) -> CodeHighlighter.Language? {
-        if let cached = languages[item.id] { return cached }
+        if let cached = languages.value(for: item.id) { return cached }
         let detected = item.content.flatMap { CodeHighlighter.detectLanguage(String($0.prefix(4000))) }
-        insert(detected, key: item.id, dict: &languages, order: &languageOrder, limit: 400)
+        languages.insert(detected, for: item.id)
         return detected
     }
 
     func swatchColor(for item: ClipListItem) -> Color? {
-        if let cached = swatches[item.id] { return cached }
+        if let cached = swatches.value(for: item.id) { return cached }
         let color: Color? = item.content.flatMap { ColourTransform.parseHex($0) }.flatMap { Color(hex: $0) }
-        insert(color, key: item.id, dict: &swatches, order: &swatchOrder, limit: 400)
+        swatches.insert(color, for: item.id)
         return color
+    }
+
+    func availableTransformIds(for id: Int64) -> [String]? {
+        availableTransformIds.value(for: id)
+    }
+
+    func setAvailableTransformIds(_ ids: [String], for id: Int64) {
+        availableTransformIds.insert(ids, for: id)
+    }
+
+    func transformOutput(for id: Int64, transformId: String) -> TransformOutput? {
+        transformOutputs.value(for: TransformOutputKey(id: id, transformId: transformId))
+    }
+
+    func setTransformOutput(_ value: TransformOutput, for id: Int64, transformId: String) {
+        transformOutputs.insert(value, for: TransformOutputKey(id: id, transformId: transformId))
     }
 
     func appIcon(for bundleId: String) -> NSImage {
@@ -108,36 +179,21 @@ public final class PreviewCache {
         thumbnails.removeValue(forKey: id)
         languages.removeValue(forKey: id)
         swatches.removeValue(forKey: id)
-        highlights = highlights.filter { $0.key.id != id }
+        highlights.removeAll { $0.id == id }
+        availableTransformIds.removeValue(forKey: id)
+        transformOutputs.removeAll { $0.id == id }
     }
 
     public func clearAll() {
         richTexts.removeAll()
-        richOrder.removeAll()
         highlights.removeAll()
-        highlightOrder.removeAll()
         markdownTexts.removeAll()
-        markdownOrder.removeAll()
         images.removeAll()
-        imageOrder.removeAll()
         thumbnails.removeAll()
-        thumbnailOrder.removeAll()
         languages.removeAll()
-        languageOrder.removeAll()
         swatches.removeAll()
-        swatchOrder.removeAll()
-    }
-
-    private func insert<K: Hashable, V>(
-        _ value: V, key: K, dict: inout [K: V], order: inout [K], limit: Int
-    ) {
-        dict[key] = value
-        order.removeAll { $0 == key }
-        order.append(key)
-        while order.count > limit {
-            let evicted = order.removeFirst()
-            dict.removeValue(forKey: evicted)
-        }
+        availableTransformIds.removeAll()
+        transformOutputs.removeAll()
     }
 
     nonisolated static func decodeDownsampledCGImage(from data: Data, maxPixelSize: Int) -> CGImage? {

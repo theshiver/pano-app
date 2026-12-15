@@ -8,14 +8,14 @@ public struct SlugTransform: Transform {
     public init() {}
 
     public func applies(to text: String) -> Bool {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...200).contains(t.count), !t.contains(where: \.isNewline) else { return false }
-        guard t.contains(where: \.isLetter) else { return false }
+        let t = text.trimmedWhitespaceAndNewlines()
+        guard !t.isEmpty, t.index(t.startIndex, offsetBy: 201, limitedBy: t.endIndex) == nil else { return false }
+        guard !t.contains(where: \.isNewline), t.contains(where: \.isLetter) else { return false }
         return t != slugify(t)  // hide the chip when it is already a slug
     }
 
     public func apply(_ input: String) throws -> TransformOutput {
-        TransformOutput(slugify(input))
+        TransformOutput(slugify(input[...]))
     }
 
     private static let turkish: [Character: Character] = [
@@ -23,7 +23,7 @@ public struct SlugTransform: Transform {
         "ç": "c", "Ç": "c", "ö": "o", "Ö": "o", "ü": "u", "Ü": "u",
     ]
 
-    private func slugify(_ text: String) -> String {
+    private func slugify(_ text: Substring) -> String {
         // Map Turkish letters that diacritic folding does not reduce (ı has no combining mark),
         // then fold the rest to ASCII.
         let mapped = String(text.map { Self.turkish[$0] ?? $0 })
