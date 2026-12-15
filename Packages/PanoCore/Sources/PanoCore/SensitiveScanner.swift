@@ -9,12 +9,15 @@ import PanoStore
 public enum SensitiveScanner {
     public static func classify(_ text: String?) -> Clip.Sensitivity {
         guard let text, !text.isEmpty else { return .none }
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sample = bounded(text)
 
-        if looksLikeAPIKey(trimmed) || looksLikeJWT(trimmed) {
+        if looksLikeAPIKey(sample) || looksLikeJWT(sample) {
             return .secret
         }
-        if containsPaymentCard(text) || containsIBAN(text) {
+        if containsPEMPrivateKey(sample) || containsCredentialedURI(sample) {
+            return .secret
+        }
+        if containsPaymentCard(sample) || containsIBAN(sample) {
             return .financial
         }
         return .none
@@ -22,16 +25,19 @@ public enum SensitiveScanner {
 
     // MARK: API keys
 
-    /// Known prefixes plus a length/charset sanity check, so a sentence starting with "sk-"
-    /// does not trip it. The token must be a single run of key-ish characters.
+    /// Known prefixes plus a length/charset sanity check on each extracted token, so a sentence
+    /// mentioning "sk-" does not trip it while exports, headers, and `.env` lines still match.
     static func looksLikeAPIKey(_ text: String) -> Bool {
-        guard isSingleToken(text) else { return false }
+        candidateTokens(in: text).contains(where: isAPIKeyToken)
+    }
+
+    private static func isAPIKeyToken(_ token: Substring) -> Bool {
         let prefixes = [
             "sk-", "sk_", "pk_", "rk_", "ghp_", "gho_", "ghu_", "ghs_", "github_pat_",
             "xoxb-", "xoxp-", "xoxa-", "AKIA", "ASIA", "AIza", "ya29.", "glpat-",
         ]
-        for prefix in prefixes where text.hasPrefix(prefix) {
-            let body = text.dropFirst(prefix.count)
+        for prefix in prefixes where token.hasPrefix(prefix) {
+            let body = token.dropFirst(prefix.count)
             let ok = body.count >= 12 && body.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" || $0 == "-" }
             if ok { return true }
         }
@@ -42,8 +48,11 @@ public enum SensitiveScanner {
 
     /// Three base64url segments separated by dots, the first decoding to a JSON object with "alg".
     static func looksLikeJWT(_ text: String) -> Bool {
-        guard isSingleToken(text) else { return false }
-        let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+        candidateTokens(in: text).contains(where: isJWTToken)
+    }
+
+    private static func isJWTToken(_ token: Substring) -> Bool {
+        let parts = token.split(separator: ".", omittingEmptySubsequences: false)
         guard parts.count == 3, parts.allSatisfy({ !$0.isEmpty }) else { return false }
         guard let header = base64urlDecode(String(parts[0])),
             let json = try? JSONSerialization.jsonObject(with: header) as? [String: Any]
@@ -51,15 +60,34 @@ public enum SensitiveScanner {
         return json["alg"] != nil
     }
 
+    // MARK: PEM private keys & credentialed URIs
+
+    static func containsPEMPrivateKey(_ text: String) -> Bool {
+        guard let regex = pemPrivateKeyRegex else { return false }
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.firstMatch(in: text, range: range) != nil
+    }
+
+    static func containsCredentialedURI(_ text: String) -> Bool {
+        guard let regex = credentialedURIRegex else { return false }
+        let range = NSRange(text.startIndex..., in: text)
+        return regex.firstMatch(in: text, range: range) != nil
+    }
+
     // MARK: Payment cards
 
-    /// 13–19 digit run (spaces and dashes allowed as separators) that passes the Luhn check.
+    /// Bounded 13–19 digit run (single spaces or dashes allowed as separators) passing Luhn.
     static func containsPaymentCard(_ text: String) -> Bool {
-        for token in tokens(in: text) {
-            let digits = token.filter(\.isNumber)
-            guard token.allSatisfy({ $0.isNumber || $0 == "-" || $0 == " " }),
-                (13...19).contains(digits.count)
-            else { continue }
+        guard let regex = paymentCardRegex else { return false }
+        let range = NSRange(text.startIndex..., in: text)
+        let ibanRanges = ibanRegex?.matches(in: text, range: range).map(\.range) ?? []
+        for match in regex.matches(in: text, range: range) {
+            if ibanRanges.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) {
+                continue
+            }
+            guard let matchRange = Range(match.range, in: text) else { continue }
+            let digits = String(text[matchRange].filter(\.isNumber))
+            guard (13...19).contains(digits.count) else { continue }
             if luhnValid(digits) { return true }
         }
         return false
@@ -83,14 +111,37 @@ public enum SensitiveScanner {
 
     /// Two-letter country code, a length matching the country's table, and a mod-97 checksum of 1.
     static func containsIBAN(_ text: String) -> Bool {
-        for raw in tokens(in: text) {
-            let token = raw.uppercased().filter { $0.isLetter || $0.isNumber }
-            guard token.count >= 15, token.count <= 34 else { continue }
-            let country = String(token.prefix(2))
-            guard let expected = ibanLengths[country], token.count == expected else { continue }
-            if ibanMod97(token) == 1 { return true }
+        guard let regex = ibanRegex else { return false }
+        let range = NSRange(text.startIndex..., in: text)
+        for match in regex.matches(in: text, range: range) {
+            guard let matchRange = Range(match.range, in: text) else { continue }
+            let span = text[matchRange]
+            let country = String(span.prefix(2)).uppercased()
+            guard let expected = ibanLengths[country],
+                let candidate = extractBoundedIBAN(from: span, expectedLength: expected)
+            else { continue }
+            if ibanMod97(candidate) == 1 { return true }
         }
         return false
+    }
+
+    private static func extractBoundedIBAN(from span: Substring, expectedLength: Int) -> String? {
+        var normalized = ""
+        normalized.reserveCapacity(expectedLength)
+        var index = span.startIndex
+        while index < span.endIndex && normalized.count < expectedLength {
+            let char = span[index]
+            if char.isLetter || char.isNumber {
+                normalized.append(char.uppercased())
+            }
+            index = span.index(after: index)
+        }
+        guard normalized.count == expectedLength else { return nil }
+        if index < span.endIndex {
+            let next = span[index]
+            if next.isLetter || next.isNumber { return nil }
+        }
+        return normalized
     }
 
     static func ibanMod97(_ iban: String) -> Int {
@@ -117,13 +168,37 @@ public enum SensitiveScanner {
 
     // MARK: helpers
 
-    private static func isSingleToken(_ text: String) -> Bool {
-        !text.isEmpty && !text.contains(where: \.isWhitespace)
+    private static let maxScanLength = 65_536
+
+    private static let paymentCardRegex = try? NSRegularExpression(
+        pattern: #"(?<![0-9A-Za-z])(?:\d[ -]?){12,18}\d(?![0-9A-Za-z])"#
+    )
+
+    private static let ibanRegex = try? NSRegularExpression(
+        pattern: #"(?<![0-9A-Za-z])(?:TR|DE|GB|FR|NL|ES|IT|CH|BE|AT|IE|PT|PL|SE)\d{2}"#
+            + #"(?:[ -]?[0-9A-Za-z]){12,30}(?![0-9A-Za-z])"#,
+        options: .caseInsensitive
+    )
+
+    private static let pemPrivateKeyRegex = try? NSRegularExpression(
+        pattern: #"-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----"#
+    )
+
+    private static let credentialedURIRegex = try? NSRegularExpression(
+        pattern: #"[a-zA-Z][a-zA-Z0-9+.-]{0,31}://[^/\s:@]+:[^/\s@]+@[^\s/]"#
+    )
+
+    private static let tokenDelimiters: Set<Character> = [
+        "=", ":", "\"", "'", "`", "(", ")", "[", "]", "{", "}", "<", ">", ",", ";",
+    ]
+
+    private static func bounded(_ text: String) -> String {
+        guard text.utf8.count > maxScanLength else { return text }
+        return String(text.prefix(maxScanLength))
     }
 
-    private static func tokens(in text: String) -> [String] {
-        text.split(whereSeparator: { $0 == "\n" || $0 == "\t" || $0 == "," || $0 == ";" })
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+    private static func candidateTokens(in text: String) -> [Substring] {
+        text.split(whereSeparator: { $0.isWhitespace || tokenDelimiters.contains($0) })
     }
 
     private static func base64urlDecode(_ s: String) -> Data? {
