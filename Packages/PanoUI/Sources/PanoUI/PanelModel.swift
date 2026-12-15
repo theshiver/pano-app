@@ -7,20 +7,26 @@ import PanoTransforms
 @MainActor
 @Observable
 public final class PanelModel {
+    public enum RailSelection: Equatable, Sendable {
+        case all
+        case app(String)
+        case pinboard(Int64)
+    }
+
     public private(set) var items: [ClipListItem] = []
     public private(set) var apps: [SourceApp] = []
     public private(set) var selectedAppId: String? {
-        didSet { if selectedAppId != oldValue { reload(refreshChrome: false) } }
+        didSet { if selectedAppId != oldValue, !suppressReload { reload(refreshChrome: false) } }
     }
     public private(set) var pinboards: [Pinboard] = []
     public private(set) var totalCount = 0
     public private(set) var storageBytes: Int64 = 0
     public private(set) var selectedPinboardId: Int64? {
-        didSet { if selectedPinboardId != oldValue { reload(refreshChrome: false) } }
+        didSet { if selectedPinboardId != oldValue, !suppressReload { reload(refreshChrome: false) } }
     }
     public var query: String = "" {
         didSet {
-            if query != oldValue { reloadSearch() }
+            if query != oldValue, !suppressReload { reloadSearch() }
         }
     }
     public private(set) var selectedId: Int64? {
@@ -42,6 +48,11 @@ public final class PanelModel {
     }
     public private(set) var availableTransforms: [any Transform] = []
     public private(set) var transformOutput: TransformOutput?
+    public var selectedColourFormatIndex = 0
+
+    public var isNewPinboardPresented = false
+    public var pendingDeletePinboard: Pinboard?
+    public var hasOpenPopover: Bool { isNewPinboardPresented || pendingDeletePinboard != nil }
 
     public var prefs: Preferences?
     public var update: UpdateModel?
@@ -74,6 +85,7 @@ public final class PanelModel {
     private let store: Store
     private let actions: PanelActions
     private var reloadTask: Task<Void, Never>?
+    private var suppressReload = false
 
     public init(store: Store, actions: PanelActions) {
         self.store = store
@@ -82,9 +94,15 @@ public final class PanelModel {
     }
 
     public func activate() {
+        suppressReload = true
         query = ""
         selectedAppId = nil
         selectedPinboardId = nil
+        suppressReload = false
+        isNewPinboardPresented = false
+        pendingDeletePinboard = nil
+        commandHeld = false
+        selectedColourFormatIndex = 0
         reload(selectTop: true, refreshChrome: true)
     }
 
@@ -124,6 +142,7 @@ public final class PanelModel {
                 items = result
             }
             if let appId, !apps.contains(where: { $0.id == appId }) { selectedAppId = nil }
+            if let boardId, !pinboards.contains(where: { $0.id == boardId }) { selectedPinboardId = nil }
             if selectTop || selectedId == nil || !items.contains(where: { $0.id == selectedId }) {
                 selectedId = items.first?.id
             } else {
@@ -190,21 +209,108 @@ public final class PanelModel {
 
     // MARK: Rail
 
+    public var railSelection: RailSelection {
+        if let boardId = selectedPinboardId { return .pinboard(boardId) }
+        if let appId = selectedAppId { return .app(appId) }
+        return .all
+    }
+
+    public var railStops: [RailSelection] {
+        [.all] + apps.map { .app($0.id) } + pinboards.map { .pinboard($0.id) }
+    }
+
+    public func applyRailSelection(_ selection: RailSelection) {
+        let nextAppId: String?
+        let nextBoardId: Int64?
+        switch selection {
+        case .all:
+            nextAppId = nil
+            nextBoardId = nil
+        case .app(let id):
+            nextAppId = id
+            nextBoardId = nil
+        case .pinboard(let id):
+            nextAppId = nil
+            nextBoardId = id
+        }
+        guard selectedAppId != nextAppId || selectedPinboardId != nextBoardId else { return }
+        suppressReload = true
+        selectedAppId = nextAppId
+        selectedPinboardId = nextBoardId
+        suppressReload = false
+        reload(refreshChrome: false)
+    }
+
+    public func clearRailFilter() {
+        applyRailSelection(.all)
+    }
+
     public func selectApp(_ bundleId: String?) {
-        selectedAppId = (selectedAppId == bundleId) ? nil : bundleId
+        guard let bundleId else {
+            clearRailFilter()
+            return
+        }
+        applyRailSelection(selectedAppId == bundleId ? .all : .app(bundleId))
+    }
+
+    public func moveRailSelection(by delta: Int) {
+        let stops = railStops
+        guard stops.count > 1 else { return }
+        let current = stops.firstIndex(of: railSelection) ?? 0
+        let count = stops.count
+        let next = ((current + delta) % count + count) % count
+        applyRailSelection(stops[next])
     }
 
     public func moveAppSelection(by delta: Int) {
-        guard !apps.isEmpty else { return }
-        let current = apps.firstIndex { $0.id == selectedAppId } ?? -1
-        let next = min(max(-1, current + delta), apps.count - 1)
-        selectedAppId = next < 0 ? nil : apps[next].id
+        moveRailSelection(by: delta)
     }
 
     // MARK: Pinboards
 
     public func selectPinboard(_ id: Int64?) {
-        selectedPinboardId = (selectedPinboardId == id) ? nil : id
+        guard let id else {
+            clearRailFilter()
+            return
+        }
+        applyRailSelection(selectedPinboardId == id ? .all : .pinboard(id))
+    }
+
+    public func openNewPinboard() {
+        pendingDeletePinboard = nil
+        isNewPinboardPresented = true
+    }
+
+    @discardableResult
+    public func requestDeleteSelectedPinboard() -> Bool {
+        guard let id = selectedPinboardId, let board = pinboards.first(where: { $0.id == id }) else {
+            return false
+        }
+        isNewPinboardPresented = false
+        pendingDeletePinboard = board
+        return true
+    }
+
+    public func confirmDeletePendingPinboard() {
+        guard let board = pendingDeletePinboard else { return }
+        pendingDeletePinboard = nil
+        deletePinboard(board.id)
+        requestSearchFocus()
+    }
+
+    public func cancelDeletePendingPinboard() {
+        guard pendingDeletePinboard != nil else { return }
+        pendingDeletePinboard = nil
+        requestSearchFocus()
+    }
+
+    @discardableResult
+    public func dismissPopovers() -> Bool {
+        guard hasOpenPopover else { return false }
+        isNewPinboardPresented = false
+        pendingDeletePinboard = nil
+        requestSearchFocus()
+        return true
     }
 
     public func createPinboard(name: String, colour: String, icon: String?) {
@@ -260,11 +366,21 @@ public final class PanelModel {
     }
 
     private func recomputeTransformOutput() {
+        selectedColourFormatIndex = 0
         guard let transform = activeTransform, let content = selectedItem?.content else {
             transformOutput = nil
             return
         }
         transformOutput = try? transform.apply(content)
+    }
+
+    public var colourFormats: [TransformOutput.Format] {
+        transformOutput?.formats ?? []
+    }
+
+    public var selectedColourFormat: TransformOutput.Format? {
+        guard colourFormats.indices.contains(selectedColourFormatIndex) else { return nil }
+        return colourFormats[selectedColourFormatIndex]
     }
 
     public func imageData(for id: Int64) async -> Data? {
@@ -303,8 +419,54 @@ public final class PanelModel {
         activeTransformId = (activeTransformId == id) ? nil : id
     }
 
+    @discardableResult
+    public func cycleTransform() -> Bool {
+        guard !availableTransforms.isEmpty else { return false }
+        if let activeId = activeTransformId,
+            let index = availableTransforms.firstIndex(where: { $0.id == activeId })
+        {
+            let next = index + 1
+            activeTransformId = next < availableTransforms.count ? availableTransforms[next].id : nil
+        } else {
+            activeTransformId = availableTransforms[0].id
+        }
+        return true
+    }
+
     public func toggleHighlight() {
         highlightCode.toggle()
+    }
+
+    @discardableResult
+    public func toggleHighlightIfApplicable() -> Bool {
+        guard selectedItem?.kind == .code else { return false }
+        toggleHighlight()
+        return true
+    }
+
+    @discardableResult
+    public func toggleOCRIfApplicable() -> Bool {
+        guard let item = selectedItem, hasImage(item) else { return false }
+        toggleOCR()
+        return true
+    }
+
+    @discardableResult
+    public func moveColourFormatSelection(by delta: Int) -> Bool {
+        let count = colourFormats.count
+        guard count > 0 else { return false }
+        selectedColourFormatIndex = min(max(0, selectedColourFormatIndex + delta), count - 1)
+        return true
+    }
+
+    @discardableResult
+    public func pasteColourFormat(rank: Int) -> Bool {
+        let index = rank - 1
+        guard colourFormats.indices.contains(index) else { return false }
+        selectedColourFormatIndex = index
+        prefs?.usedPowerFeature = true
+        actions.pasteText(colourFormats[index].value, nil)
+        return true
     }
 
     public func toggleOCR() {
@@ -355,7 +517,10 @@ public final class PanelModel {
 
     public func pasteSelected(plainText: Bool = false) {
         guard let selectedId, let item = selectedItem else { return }
-        if !plainText, let output = transformOutput {
+        if !plainText, let format = selectedColourFormat {
+            prefs?.usedPowerFeature = true
+            actions.pasteText(format.value, nil)
+        } else if !plainText, let output = transformOutput {
             prefs?.usedPowerFeature = true
             actions.pasteText(output.text, output.html)
         } else if plainText, let ocr = item.ocrText, !ocr.isEmpty {
@@ -412,6 +577,23 @@ public final class PanelModel {
             }
             reload(refreshChrome: true)
         }
+    }
+
+    public func handleEscape() {
+        if dismissPopovers() {
+            return
+        }
+        if !query.isEmpty {
+            query = ""
+            requestSearchFocus()
+            return
+        }
+        if selectedAppId != nil || selectedPinboardId != nil {
+            clearRailFilter()
+            requestSearchFocus()
+            return
+        }
+        close()
     }
 
     public func close() {

@@ -1,0 +1,46 @@
+/* Rail & Pinboards */
+"rail.all_apps" = "Tüm uygulamalar";
+"rail.all_apps.hint" = "Tüm uygulamalardan kesitleri göster. Filtreler arasında Command-[ ve Command-] ile geç.";
+"rail.app.hint" = "%@ kesitlerini filtrele. Filtreler arasında Command-[ ve Command-] ile geç.";
+"rail.pinboard.label" = "Pano %@";
+"rail.pinboard.hint" = "%@ panosuna göre filtrele. Command-[ ve Command-] ile geç veya Command-Shift-Sil ile sil.";
+"rail.new_pinboard" = "Yeni pano";
+"rail.new_pinboard.hint" = "Yeni bir pano oluştur. Kısayol: Command-N.";
+"rail.pinboard.name" = "Ad";
+"rail.pinboard.cancel" = "Vazgeç";
+"rail.pinboard.create" = "Oluştur";
+"rail.pinboard.delete_title" = "“%@” silinsin mi?";
+"rail.pinboard.delete_message" = "Kesitler pano geçmişinizde kalır.";
+"rail.pinboard.delete_confirm" = "Sil";
+"rail.pinboard.delete_context" = "“%@” panosunu sil";
+
+/* Search */
+"search.placeholder_label" = "Pano geçmişinde ara";
+"search.placeholder_hint" = "Panelin herhangi bir yerinden aramaya dönmek için Command-L tuşuna basın.";
+"search.clear" = "Aramayı temizle";
+"search.clear.hint" = "Arama sorgusunu temizle. Kısayol: Escape.";
+
+/* Preview chips & colour formats */
+"preview.chip.highlight" = "Vurgula";
+"preview.chip.highlight.label" = "Sözdizimi vurgulama";
+"preview.chip.highlight.hint" = "Sözdizimi vurgulamayı aç veya kapat. Kısayol: Command-Shift-H.";
+"preview.chip.ocr" = "OCR";
+"preview.chip.ocr.label" = "Görsellerdeki metni oku";
+"preview.chip.ocr.hint" = "Görsel metin tanımayı aç veya kapat. Kısayol: Command-Shift-O.";
+"preview.chip.transform.label" = "%@ dönüştürmesi";
+"preview.chip.transform.hint" = "Önizleme dönüştürmeleri arasında Command-T ile geç.";
+"preview.colour.swatch" = "Renk örneği %@";
+"preview.colour.copy_label" = "%@ %@ kopyala";
+"preview.colour.copy_hint" = "Doğrudan kopyalamak için Option-%d veya seçmek için Option-Yukarı/Aşağı ve Return tuşuna basın.";
+
+/* Preview footer hints */
+"preview.verb.paste" = "yapıştır";
+"preview.verb.copy" = "kopyala";
+"preview.footer.then_paste" = "sonra uygulamanızda ⌘V";
+"preview.footer.colour_formats" = "⏎ biçimi %@ · ⌥↑↓ / ⌥1–5 · ⌘T ham";
+"preview.footer.image_ocr" = "⏎ görseli %@ · ⇧⏎ metni %@ · ⌘⇧O OCR";
+"preview.footer.transform" = "⏎ dönüştürülmüşü %@ · ⇧⏎ ham · ⌘T sonraki";
+"preview.footer.pinboard" = "⏎ %@ · ⌘⌫ kaldır · ⌘⇧⌫ panoyu sil · Esc temizle";
+"preview.footer.filtered" = "⏎ %@ · ⇧⏎ ham · ⌘P sabitle · Esc temizle";
+"preview.footer.default_transforms" = "⏎ %@ · ⌘T dönüştür · ⌘P sabitle · ⌘⌫ sil";
+"preview.footer.default" = "⏎ %@ · ⇧⏎ ham · ⌘P sabitle · ⌘⌫ sil";

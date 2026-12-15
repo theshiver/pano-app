@@ -43,17 +43,38 @@ struct PreviewPane: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 5) {
                     if item.kind == .code {
-                        chip("Highlight", active: model.highlightCode, label: "Syntax highlighting") {
+                        chip(
+                            PanoUIL10n.string("preview.chip.highlight"),
+                            active: model.highlightCode,
+                            label: PanoUIL10n.string("preview.chip.highlight.label"),
+                            hint: PanoUIL10n.string("preview.chip.highlight.hint"),
+                            shortcut: model.commandHeld ? "⌘⇧H" : nil
+                        ) {
                             model.toggleHighlight()
                         }
                     }
                     if model.hasImage(item) {
-                        chip("OCR", active: model.ocrEnabled, label: "Read text in images") { model.toggleOCR() }
-                    }
-                    ForEach(model.availableTransforms, id: \.id) { transform in
                         chip(
-                            transform.title, active: model.activeTransformId == transform.id,
-                            label: "\(transform.title) transform"
+                            PanoUIL10n.string("preview.chip.ocr"),
+                            active: model.ocrEnabled,
+                            label: PanoUIL10n.string("preview.chip.ocr.label"),
+                            hint: PanoUIL10n.string("preview.chip.ocr.hint"),
+                            shortcut: model.commandHeld ? "⌘⇧O" : nil
+                        ) {
+                            model.toggleOCR()
+                        }
+                    }
+                    ForEach(Array(model.availableTransforms.enumerated()), id: \.element.id) { index, transform in
+                        let isActive = model.activeTransformId == transform.id
+                        let showCycleShortcut =
+                            model.commandHeld
+                            && (isActive || (model.activeTransformId == nil && index == 0))
+                        chip(
+                            transform.title,
+                            active: isActive,
+                            label: PanoUIL10n.format("preview.chip.transform.label", transform.title),
+                            hint: PanoUIL10n.string("preview.chip.transform.hint"),
+                            shortcut: showCycleShortcut ? "⌘T" : nil
                         ) {
                             model.toggleTransform(transform.id)
                         }
@@ -75,26 +96,37 @@ struct PreviewPane: View {
         return item.kind == .richtext ? "rich text" : item.kind.rawValue
     }
 
-    private func chip(_ title: String, active: Bool, label: String, action: @escaping () -> Void) -> some View {
+    private func chip(
+        _ title: String, active: Bool, label: String, hint: String, shortcut: String?, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(Theme.chipFont)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2.5)
-                .background(
-                    RoundedRectangle(cornerRadius: 5)
-                        .fill(active ? Theme.accent : Color.clear)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5)
-                        .stroke(active ? Color.clear : Theme.secondary(scheme).opacity(0.35), lineWidth: 1)
-                )
-                .foregroundStyle(active ? Color.white : Theme.secondary(scheme))
+            HStack(spacing: 4) {
+                Text(title)
+                if let shortcut {
+                    Text(shortcut)
+                        .font(.system(size: 9.5, design: .monospaced))
+                        .opacity(active ? 0.88 : 0.78)
+                        .accessibilityHidden(true)
+                }
+            }
+            .font(Theme.chipFont)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 2.5)
+            .background(
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(active ? Theme.accent : Color.clear)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5)
+                    .stroke(active ? Color.clear : Theme.secondary(scheme).opacity(0.35), lineWidth: 1)
+            )
+            .foregroundStyle(active ? Color.white : Theme.secondary(scheme))
         }
         .buttonStyle(.plain)
         .focusable(false)
         .pointer()
         .accessibilityLabel(label)
+        .accessibilityHint(hint)
         .accessibilityAddTraits(active ? [.isSelected] : [])
     }
 
@@ -266,29 +298,61 @@ struct PreviewPane: View {
     }
 
     private func colourFormats(_ formats: [TransformOutput.Format]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             if let hex = formats.first(where: { $0.label == "HEX" })?.value {
                 RoundedRectangle(cornerRadius: 8)
                     .fill(Color(hex: hex) ?? .gray)
                     .frame(height: 64)
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(.separator))
-                    .accessibilityLabel("Colour swatch \(hex)")
+                    .accessibilityLabel(PanoUIL10n.format("preview.colour.swatch", hex))
             }
-            ForEach(formats) { format in
+            ForEach(Array(formats.enumerated()), id: \.element.id) { index, format in
+                let isSelected = index == model.selectedColourFormatIndex
+                let rank = index + 1
                 Button {
+                    model.selectedColourFormatIndex = index
                     model.pasteText(format.value)
                 } label: {
-                    HStack {
-                        Text(format.label).font(Theme.rowMeta).foregroundStyle(Theme.secondary(scheme))
+                    HStack(spacing: 8) {
+                        Text(format.label)
+                            .font(Theme.rowMeta)
+                            .foregroundStyle(isSelected ? Theme.accent : Theme.secondary(scheme))
                             .frame(width: 68, alignment: .leading)
-                        Text(format.value).font(Theme.previewBody).textSelection(.enabled)
-                        Spacer()
+                        Text(format.value)
+                            .font(Theme.previewBody)
+                            .textSelection(.enabled)
+                        Spacer(minLength: 4)
+                        if rank <= 5 {
+                            Text("⌥\(rank)")
+                                .font(Theme.rowMeta)
+                                .foregroundStyle(isSelected ? Theme.accent : Theme.secondary(scheme))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(
+                                            isSelected
+                                                ? Theme.accent.opacity(0.14)
+                                                : Color.primary.opacity(scheme == .dark ? 0.06 : 0.04)
+                                        )
+                                )
+                                .accessibilityHidden(true)
+                        }
                     }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(isSelected ? Theme.accent.opacity(scheme == .dark ? 0.28 : 0.14) : Color.clear)
+                    )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .focusable(false)
                 .pointer()
-                .accessibilityLabel("Copy \(format.label) \(format.value)")
+                .accessibilityLabel(PanoUIL10n.format("preview.colour.copy_label", format.label, format.value))
+                .accessibilityHint(PanoUIL10n.format("preview.colour.copy_hint", rank))
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         }
         .padding(14)
@@ -304,14 +368,17 @@ struct PreviewPane: View {
 
     private var footer: some View {
         HStack {
-            Text(hint)
+            Text(Self.footerHint(for: model))
                 .font(Theme.chipFont)
                 .foregroundStyle(Theme.secondary(scheme))
-            Spacer()
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 6)
             if !model.autoPasteActive {
-                Text("then ⌘V in your app")
+                Text(PanoUIL10n.string("preview.footer.then_paste"))
                     .font(Theme.chipFont)
                     .foregroundStyle(Theme.secondary(scheme))
+                    .fixedSize()
             }
         }
         .padding(.horizontal, 12)
@@ -325,20 +392,39 @@ struct PreviewPane: View {
         return !Task.isCancelled
     }
 
-    private var verb: String { model.autoPasteActive ? "paste" : "copy" }
+    static func footerHint(for model: PanelModel, language: String? = nil) -> String {
+        func localized(_ key: String) -> String {
+            if let language { return PanoUIL10n.string(key, language: language) }
+            return PanoUIL10n.string(key)
+        }
+        func formatted(_ key: String, _ args: CVarArg...) -> String {
+            let template = localized(key)
+            let locale = language.map(Locale.init(identifier:)) ?? Locale.current
+            return String(format: template, locale: locale, arguments: args)
+        }
 
-    private var hint: String {
+        let verb = localized(model.autoPasteActive ? "preview.verb.paste" : "preview.verb.copy")
         let item = model.selectedItem
+
+        if !model.colourFormats.isEmpty {
+            return formatted("preview.footer.colour_formats", verb)
+        }
         if (item?.kind == .image || item?.kind == .file), let ocr = item?.ocrText, !ocr.isEmpty {
-            return "⏎ \(verb) image · ⇧⏎ \(verb) text · ⌘P pin"
+            return formatted("preview.footer.image_ocr", verb, verb)
         }
         if model.activeTransform != nil {
-            return "⏎ \(verb) transformed · ⇧⏎ raw · ⌘P pin"
+            return formatted("preview.footer.transform", verb)
         }
         if model.selectedPinboardId != nil {
-            return "⏎ \(verb) · ⇧⏎ raw · ⌘P pin · ⌘⌫ remove from board"
+            return formatted("preview.footer.pinboard", verb)
         }
-        return "⏎ \(verb) · ⇧⏎ raw · ⌘P pin · ⌘⌫ delete"
+        if model.selectedAppId != nil || !model.query.trimmingCharacters(in: .whitespaces).isEmpty {
+            return formatted("preview.footer.filtered", verb)
+        }
+        if !model.availableTransforms.isEmpty {
+            return formatted("preview.footer.default_transforms", verb)
+        }
+        return formatted("preview.footer.default", verb)
     }
 }
 

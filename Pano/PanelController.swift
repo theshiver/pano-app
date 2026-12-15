@@ -6,6 +6,7 @@ import SwiftUI
 @MainActor
 final class PanelController: NSObject, NSWindowDelegate {
     private let panel: KeyablePanel
+    private let keyRouter = PanelKeyRouter()
     private var model: PanelModel?
     private var keyMonitor: Any?
     private var outsideClickMonitor: Any?
@@ -64,6 +65,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     func hide(animated: Bool = true) {
         removeMonitors()
+        model?.commandHeld = false
         guard panel.isVisible, !isHiding else { return }
         isHiding = true
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -101,24 +103,8 @@ final class PanelController: NSObject, NSWindowDelegate {
     private func installMonitors() {
         if keyMonitor == nil {
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, self.panel.isVisible else { return event }
-                let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-                switch event.keyCode {
-                case 43 where modifiers == .command:  // ⌘,
-                    self.model?.openSettings()
-                    return nil
-                case 51 where modifiers.contains(.command):  // ⌘⌫
-                    self.model?.deleteSelected()
-                    return nil
-                case 125 where modifiers.isEmpty:  // ↓
-                    self.model?.moveSelection(by: 1)
-                    return nil
-                case 126 where modifiers.isEmpty:  // ↑
-                    self.model?.moveSelection(by: -1)
-                    return nil
-                default:
-                    return event
-                }
+                guard let self, self.panel.isVisible, let model = self.model else { return event }
+                return self.keyRouter.handle(event, model: model, window: self.panel) ? nil : event
             }
         }
         if outsideClickMonitor == nil {
