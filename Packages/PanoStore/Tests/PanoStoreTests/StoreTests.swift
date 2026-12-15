@@ -839,3 +839,163 @@ private func verifyFTSIntegrity(in folder: URL) throws {
     #expect(try await store.sweepExpired() == 1)
     #expect(try await store.count() == 0)
 }
+
+@Test func storageBytesIncludesDatabaseAndBlobSizes() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let baseline = await store.storageBytes()
+    #expect(baseline > 0)
+
+    let blobSize = ClipContent.inlineThreshold + 16_384
+    let big = Data(repeating: 0xAB, count: blobSize)
+    let id = try await store.insert(
+        ClipCapture(kind: .image, content: nil, representations: [.init(uti: "public.png", data: big)])
+    )
+    let withBlob = await store.storageBytes()
+    #expect(withBlob >= Int64(blobSize))
+
+    try await store.delete(id: id)
+    let afterDelete = await store.storageBytes()
+    #expect(afterDelete < withBlob)
+}
+
+@Test func payloadRoundTripsBlobAndInlineRepresentations() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let inlineData = Data("caption".utf8)
+    let blobData = Data((0..<(ClipContent.inlineThreshold + 256)).map { UInt8($0 & 0xFF) })
+    let id = try await store.insert(
+        ClipCapture(
+            kind: .image,
+            content: "caption",
+            representations: [
+                .init(uti: "public.utf8-plain-text", data: inlineData),
+                .init(uti: "public.png", data: blobData),
+            ]
+        )
+    )
+
+    let payload = try await store.payload(of: id)
+    #expect(payload.count == 2)
+    #expect(payload[0].uti == "public.utf8-plain-text")
+    #expect(payload[0].data == inlineData)
+    #expect(payload[1].uti == "public.png")
+    #expect(payload[1].data == blobData)
+}
+
+@Test func concurrentDuplicateBlobInsertsLeaveSingleBlobFile() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let big = Data(repeating: 0x5A, count: ClipContent.inlineThreshold + 8_192)
+    let capture = ClipCapture(
+        kind: .image,
+        content: nil,
+        representations: [.init(uti: "public.png", data: big)]
+    )
+
+    let ids = try await withThrowingTaskGroup(of: Int64.self) { group in
+        for _ in 0..<8 {
+            group.addTask {
+                try await store.insert(capture)
+            }
+        }
+        var results: [Int64] = []
+        for try await id in group {
+            results.append(id)
+        }
+        return results
+    }
+
+    #expect(Set(ids).count == 1)
+    let clipId = try #require(ids.first)
+    #expect(try await store.count() == 1)
+    #expect(try await store.recent().first?.copyCount == 8)
+
+    let contents = try await store.contents(of: clipId)
+    let blobPath = try #require(contents.first?.blobPath)
+    let blobsDir = folder.appendingPathComponent("Blobs", isDirectory: true)
+    let files = try FileManager.default.contentsOfDirectory(atPath: blobsDir.path)
+    #expect(files == [blobPath])
+}
+
+@Test func concurrentReadsStayFastDuringBlobIO() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date()
+    let past = now.addingTimeInterval(-40 * 24 * 60 * 60)
+
+    var textCaptures: [ClipCapture] = []
+    textCaptures.reserveCapacity(50)
+    for i in 0..<50 {
+        textCaptures.append(text("concurrent lookup target \(i)", bundle: "com.apple.Safari"))
+    }
+    try await store.insertAll(textCaptures, now: now)
+
+    var expiredBlobs: [ClipCapture] = []
+    expiredBlobs.reserveCapacity(12)
+    for i in 0..<12 {
+        var bytes = Data(repeating: UInt8(i + 1), count: 2 * 1024 * 1024)
+        bytes[0] = UInt8(i)
+        expiredBlobs.append(
+            ClipCapture(kind: .image, content: nil, representations: [.init(uti: "public.png", data: bytes)])
+        )
+    }
+    try await store.insertAll(expiredBlobs, now: past)
+
+    let liveBlob = Data(repeating: 0xCC, count: 4 * 1024 * 1024)
+    let liveBlobId = try await store.insert(
+        ClipCapture(kind: .image, content: nil, representations: [.init(uti: "public.png", data: liveBlob)]),
+        now: now
+    )
+
+    _ = try await store.recent()
+    _ = try await store.search("target")
+
+    let writerTask = Task {
+        for i in 0..<4 {
+            var bytes = Data(repeating: UInt8(0x80 + i), count: 4 * 1024 * 1024)
+            bytes[0] = UInt8(i)
+            try await store.insert(
+                ClipCapture(kind: .image, content: nil, representations: [.init(uti: "public.png", data: bytes)]),
+                now: now
+            )
+        }
+    }
+    let payloadTask = Task {
+        for _ in 0..<4 {
+            let loaded = try await store.payload(of: liveBlobId)
+            #expect(loaded.first?.data.count == liveBlob.count)
+        }
+    }
+    let sweepTask = Task {
+        try await store.sweepExpired(now: now)
+    }
+
+    var recentTimings: [Double] = []
+    var searchTimings: [Double] = []
+    for _ in 0..<7 {
+        let t0 = DispatchTime.now()
+        let recentRows = try await store.recent()
+        recentTimings.append(Double(DispatchTime.now().uptimeNanoseconds - t0.uptimeNanoseconds) / 1_000_000)
+        #expect(!recentRows.isEmpty)
+
+        let t1 = DispatchTime.now()
+        let searchRows = try await store.search("target")
+        searchTimings.append(Double(DispatchTime.now().uptimeNanoseconds - t1.uptimeNanoseconds) / 1_000_000)
+        #expect(searchRows.count == 50)
+    }
+
+    try await writerTask.value
+    try await payloadTask.value
+    let swept = try await sweepTask.value
+    #expect(swept == 12)
+
+    let recentMedian = recentTimings.sorted()[recentTimings.count / 2]
+    let searchMedian = searchTimings.sorted()[searchTimings.count / 2]
+    #expect(recentMedian < 10.0)
+    #expect(searchMedian < 10.0)
+}
