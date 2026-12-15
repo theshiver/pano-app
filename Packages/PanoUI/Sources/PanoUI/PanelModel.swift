@@ -26,12 +26,15 @@ public final class PanelModel {
     public private(set) var selectedId: Int64? {
         didSet {
             if selectedId != oldValue {
+                clearRevealState()
                 recomputeAvailableTransforms()
                 activeTransformId = renderMarkdown && selectedIsMarkdown ? "markdown" : nil
                 recomputeTransformOutput()
             }
         }
     }
+    public private(set) var revealedClipId: Int64?
+    public var revealTimeout: Duration = .seconds(15)
     public var activeTransformId: String? {
         didSet {
             if activeTransformId != oldValue {
@@ -74,6 +77,7 @@ public final class PanelModel {
     private let store: Store
     private let actions: PanelActions
     private var reloadTask: Task<Void, Never>?
+    private var revealTimerTask: Task<Void, Never>?
 
     public init(store: Store, actions: PanelActions) {
         self.store = store
@@ -82,10 +86,15 @@ public final class PanelModel {
     }
 
     public func activate() {
+        hideRevealed()
         query = ""
         selectedAppId = nil
         selectedPinboardId = nil
         reload(selectTop: true, refreshChrome: true)
+    }
+
+    public func deactivate() {
+        hideRevealed()
     }
 
     public func reload(selectTop: Bool = false, refreshChrome: Bool = true) {
@@ -124,6 +133,11 @@ public final class PanelModel {
                 items = result
             }
             if let appId, !apps.contains(where: { $0.id == appId }) { selectedAppId = nil }
+            if let revealed = revealedClipId,
+                !items.contains(where: { $0.id == revealed && $0.isMasked })
+            {
+                clearRevealState()
+            }
             if selectTop || selectedId == nil || !items.contains(where: { $0.id == selectedId }) {
                 selectedId = items.first?.id
             } else {
@@ -249,8 +263,61 @@ public final class PanelModel {
         items.first { $0.id == selectedId }
     }
 
+    public func isRevealed(_ id: Int64) -> Bool {
+        revealedClipId == id
+    }
+
+    public func isContentHidden(for item: ClipListItem) -> Bool {
+        item.isMasked && revealedClipId != item.id
+    }
+
+    public func revealSelected() {
+        guard let item = selectedItem, item.isMasked else { return }
+        revealedClipId = item.id
+        recomputeAvailableTransforms()
+        recomputeTransformOutput()
+        scheduleRevealTimeout(for: item.id)
+    }
+
+    public func hideRevealed() {
+        let hadReveal = revealedClipId != nil
+        clearRevealState()
+        guard hadReveal else { return }
+        activeTransformId = nil
+        recomputeAvailableTransforms()
+        recomputeTransformOutput()
+    }
+
+    public func toggleRevealSelected() {
+        guard let item = selectedItem, item.isMasked else { return }
+        if revealedClipId == item.id {
+            hideRevealed()
+        } else {
+            revealSelected()
+        }
+    }
+
+    private func clearRevealState() {
+        revealTimerTask?.cancel()
+        revealTimerTask = nil
+        revealedClipId = nil
+    }
+
+    private func scheduleRevealTimeout(for id: Int64) {
+        revealTimerTask?.cancel()
+        let timeout = revealTimeout
+        revealTimerTask = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            guard let self, self.revealedClipId == id else { return }
+            self.hideRevealed()
+        }
+    }
+
     private func recomputeAvailableTransforms() {
-        guard let item = selectedItem, item.kind != .image, item.kind != .file,
+        guard let item = selectedItem,
+            !isContentHidden(for: item),
+            item.kind != .image, item.kind != .file,
             let content = item.content, !content.isEmpty
         else {
             availableTransforms = []
@@ -260,7 +327,11 @@ public final class PanelModel {
     }
 
     private func recomputeTransformOutput() {
-        guard let transform = activeTransform, let content = selectedItem?.content else {
+        guard let item = selectedItem,
+            !isContentHidden(for: item),
+            let transform = activeTransform,
+            let content = item.content
+        else {
             transformOutput = nil
             return
         }
@@ -301,6 +372,9 @@ public final class PanelModel {
 
     public func toggleTransform(_ id: String) {
         activeTransformId = (activeTransformId == id) ? nil : id
+        if let revealedId = revealedClipId, revealedId == selectedId {
+            scheduleRevealTimeout(for: revealedId)
+        }
     }
 
     public func toggleHighlight() {
@@ -324,7 +398,9 @@ public final class PanelModel {
     }
 
     public var selectedIsMarkdown: Bool {
-        guard let item = selectedItem, item.kind == .code, let content = item.content else { return false }
+        guard let item = selectedItem, !isContentHidden(for: item), item.kind == .code, item.content != nil else {
+            return false
+        }
         return PreviewCache.shared.language(for: item) == .markdown
     }
 
@@ -355,10 +431,10 @@ public final class PanelModel {
 
     public func pasteSelected(plainText: Bool = false) {
         guard let selectedId, let item = selectedItem else { return }
-        if !plainText, let output = transformOutput {
+        if !plainText, !isContentHidden(for: item), let output = transformOutput {
             prefs?.usedPowerFeature = true
             actions.pasteText(output.text, output.html)
-        } else if plainText, let ocr = item.ocrText, !ocr.isEmpty {
+        } else if plainText, !isContentHidden(for: item), let ocr = item.ocrText, !ocr.isEmpty {
             prefs?.usedPowerFeature = true
             actions.pasteText(ocr, nil)
         } else {
@@ -415,15 +491,18 @@ public final class PanelModel {
     }
 
     public func close() {
+        hideRevealed()
         actions.close()
     }
 
     public func openSettings() {
+        hideRevealed()
         actions.close()
         actions.openSettings()
     }
 
     public func openUpdates() {
+        hideRevealed()
         actions.close()
         actions.openUpdates()
     }

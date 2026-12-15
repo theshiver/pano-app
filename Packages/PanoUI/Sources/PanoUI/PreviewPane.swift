@@ -42,20 +42,31 @@ struct PreviewPane: View {
             Spacer(minLength: 6)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 5) {
-                    if item.kind == .code {
-                        chip("Highlight", active: model.highlightCode, label: "Syntax highlighting") {
-                            model.toggleHighlight()
+                    if !model.isContentHidden(for: item) {
+                        if item.isMasked {
+                            chip(
+                                MaskedCopy.hideTitle(),
+                                active: false,
+                                label: MaskedCopy.hideAccessibilityLabel(for: item.sensitivity)
+                            ) {
+                                model.hideRevealed()
+                            }
                         }
-                    }
-                    if model.hasImage(item) {
-                        chip("OCR", active: model.ocrEnabled, label: "Read text in images") { model.toggleOCR() }
-                    }
-                    ForEach(model.availableTransforms, id: \.id) { transform in
-                        chip(
-                            transform.title, active: model.activeTransformId == transform.id,
-                            label: "\(transform.title) transform"
-                        ) {
-                            model.toggleTransform(transform.id)
+                        if item.kind == .code {
+                            chip("Highlight", active: model.highlightCode, label: "Syntax highlighting") {
+                                model.toggleHighlight()
+                            }
+                        }
+                        if model.hasImage(item) {
+                            chip("OCR", active: model.ocrEnabled, label: "Read text in images") { model.toggleOCR() }
+                        }
+                        ForEach(model.availableTransforms, id: \.id) { transform in
+                            chip(
+                                transform.title, active: model.activeTransformId == transform.id,
+                                label: "\(transform.title) transform"
+                            ) {
+                                model.toggleTransform(transform.id)
+                            }
                         }
                     }
                 }
@@ -99,8 +110,8 @@ struct PreviewPane: View {
     }
 
     @ViewBuilder private func body(for item: ClipListItem) -> some View {
-        if item.isMasked {
-            centeredNote("Not stored — this looked like a secret.")
+        if model.isContentHidden(for: item) {
+            maskedCard(for: item)
         } else if item.kind == .image || item.kind == .file {
             ImagePreview(item: item, model: model)
         } else if let output = model.transformOutput, !output.formats.isEmpty {
@@ -203,6 +214,7 @@ struct PreviewPane: View {
                 guard !Task.isCancelled else { return }
                 for neighbor in model.neighborItems(around: item.id) {
                     guard !Task.isCancelled else { return }
+                    guard !neighbor.isMasked else { continue }
                     if neighbor.kind == .richtext, PreviewCache.shared.rich(for: neighbor.id) == nil {
                         let payload = await model.payload(for: neighbor.id)
                         if let text = RichPreview.attributed(payload: payload), !Task.isCancelled {
@@ -294,12 +306,56 @@ struct PreviewPane: View {
         .padding(14)
     }
 
-    private func centeredNote(_ text: String) -> some View {
-        Text(text)
-            .font(Theme.previewBody)
-            .foregroundStyle(Theme.secondary(scheme))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
+    private func maskedCard(for item: ClipListItem) -> some View {
+        let title = MaskedCopy.previewTitle(for: item.sensitivity)
+        let explanation = MaskedCopy.previewBody(for: item)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "eye.slash")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Theme.brandAccent)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(Theme.rowContent.weight(.semibold))
+            }
+            Text(explanation)
+                .font(Theme.rowMeta)
+                .foregroundStyle(Theme.secondary(scheme))
+                .fixedSize(horizontal: false, vertical: true)
+            Button {
+                model.revealSelected()
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "eye")
+                        .font(.system(size: 11, weight: .medium))
+                        .accessibilityHidden(true)
+                    Text(MaskedCopy.revealTitle())
+                        .font(Theme.chipFont.weight(.medium))
+                    Text("⌘R")
+                        .font(Theme.chipFont)
+                        .foregroundStyle(Color.white.opacity(0.8))
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.accent))
+                .foregroundStyle(Color.white)
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .pointer()
+            .accessibilityLabel(MaskedCopy.revealAccessibilityLabel(for: item.sensitivity))
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 9)
+                .fill(Color.primary.opacity(scheme == .dark ? 0.05 : 0.035))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 9)
+                .strokeBorder(.primary.opacity(scheme == .dark ? 0.10 : 0.08), lineWidth: 0.5)
+        )
+        .padding(14)
     }
 
     private var footer: some View {
@@ -329,6 +385,14 @@ struct PreviewPane: View {
 
     private var hint: String {
         let item = model.selectedItem
+        if let item, item.isMasked {
+            return MaskedCopy.footerHint(
+                isRevealed: model.isRevealed(item.id),
+                hasActiveTransform: model.activeTransform != nil,
+                inPinboard: model.selectedPinboardId != nil,
+                autoPasteActive: model.autoPasteActive
+            )
+        }
         if (item?.kind == .image || item?.kind == .file), let ocr = item?.ocrText, !ocr.isEmpty {
             return "⏎ \(verb) image · ⇧⏎ \(verb) text · ⌘P pin"
         }

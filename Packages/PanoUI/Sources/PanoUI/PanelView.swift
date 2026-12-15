@@ -62,6 +62,7 @@ public struct PanelView: View {
             model.activate()
             searchFocused = true
         }
+        .onDisappear { model.deactivate() }
         .onChange(of: model.focusRequests) { searchFocused = true }
     }
 
@@ -161,6 +162,13 @@ public struct PanelView: View {
                 .onKeyPress(characters: CharacterSet(charactersIn: "pP"), phases: .down) { press in
                     guard press.modifiers.contains(.command) else { return .ignored }
                     model.togglePinSelected()
+                    return .handled
+                }
+                .onKeyPress(characters: CharacterSet(charactersIn: "rR"), phases: .down) { press in
+                    guard press.modifiers.contains(.command), model.selectedItem?.isMasked == true else {
+                        return .ignored
+                    }
+                    model.toggleRevealSelected()
                     return .handled
                 }
 

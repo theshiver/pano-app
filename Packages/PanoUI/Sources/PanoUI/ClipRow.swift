@@ -91,8 +91,10 @@ struct ClipRow: View {
 
     private var metadata: String {
         var parts: [String] = []
-        if item.isMasked { parts.append("not stored") }
-        if showLanguage, item.kind == .code, let language = PreviewCache.shared.language(for: item) {
+        if item.isMasked {
+            parts.append(contentsOf: MaskedCopy.rowMetadataParts(for: item))
+        }
+        if showLanguage, !item.isMasked, item.kind == .code, let language = PreviewCache.shared.language(for: item) {
             parts.append(language.rawValue)
         }
         if let source = item.sourceName ?? item.sourceBundleId { parts.append(source) }
@@ -102,7 +104,7 @@ struct ClipRow: View {
     }
 
     private var accessibilityText: String {
-        "\(item.kind.rawValue), \(item.isMasked ? "hidden" : (item.content ?? placeholder)), \(metadata)"
+        "\(item.kind.rawValue), \(item.isMasked ? MaskedCopy.hiddenLabel() : (item.content ?? placeholder)), \(metadata)"
     }
 
     @ViewBuilder private var kindBadge: some View {

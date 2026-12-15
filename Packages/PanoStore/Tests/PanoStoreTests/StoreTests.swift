@@ -277,3 +277,28 @@ private func text(_ s: String, bundle: String? = nil) -> ClipCapture {
     let contents = Set(try await store.recent().compactMap(\.content))
     #expect(contents == ["old", "pinned recent"])
 }
+
+@Test func listItemExposesExpiresAtForSecretsAndNormalClips() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    var secret = text("sk-live-secret-token-123456")
+    secret.sensitivity = .secret
+    secret.isMasked = true
+    try await store.insert(secret, now: now)
+    try await store.insert(text("plain note"), now: now.addingTimeInterval(10))
+
+    let recent = try await store.recent()
+    let secretRow = try #require(recent.first { $0.isMasked })
+    let normalRow = try #require(recent.first { !$0.isMasked })
+    let secretExpiry = try #require(secretRow.expiresAt)
+    let normalExpiry = try #require(normalRow.expiresAt)
+
+    #expect(abs(secretExpiry.timeIntervalSince(now) - RetentionRules().secret) < 1)
+    #expect(abs(normalExpiry.timeIntervalSince(now.addingTimeInterval(10)) - RetentionRules().other) < 1)
+
+    let searchHit = try #require(try await store.search("plain").first)
+    let searchExpiry = try #require(searchHit.expiresAt)
+    #expect(abs(searchExpiry.timeIntervalSince(normalExpiry)) < 1)
+}
