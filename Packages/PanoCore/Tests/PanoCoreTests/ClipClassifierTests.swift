@@ -1,4 +1,3 @@
-import PanoStore
 import PanoTransforms
 import Testing
 

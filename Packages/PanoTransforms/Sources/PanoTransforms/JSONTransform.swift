@@ -11,7 +11,7 @@ public struct JSONTransform: Transform {
     }
 
     public func apply(_ input: String) throws -> TransformOutput {
-        let data = Data(input.trimmingCharacters(in: .whitespacesAndNewlines).utf8)
+        let data = Data(input.trimmedWhitespaceAndNewlines().utf8)
         return TransformOutput(try ContentHeuristics.prettyPrintJSON(data))
     }
 }
