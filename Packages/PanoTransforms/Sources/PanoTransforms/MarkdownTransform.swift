@@ -9,10 +9,31 @@ public struct MarkdownTransform: Transform {
     public init() {}
 
     // Block markers at line start, or inline emphasis/code/link markers.
+    private static let markupRegex: NSRegularExpression? = try? NSRegularExpression(
+        pattern: #"(?m)^\s{0,3}(?:#{1,6}\s|[-*+]\s|\d+\.\s|>\s?|```)|\*\*|__|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)"#
+    )
+
     public func applies(to text: String) -> Bool {
-        text.contains(
-            #/(?m)^\s{0,3}(?:#{1,6}\s|[-*+]\s|\d+\.\s|>\s?|```)|\*\*|__|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)/#
-        )
+        let hasPotentialMarkup =
+            text.utf8.withContiguousStorageIfAvailable { Self.containsMarkupTriggerByte($0) }
+            ?? Self.containsMarkupTriggerByte(text.utf8)
+        guard hasPotentialMarkup, let regex = Self.markupRegex else { return false }
+        let range = NSRange(location: 0, length: text.utf16.count)
+        return regex.firstMatch(in: text, range: range) != nil
+    }
+
+    private static func containsMarkupTriggerByte<C: Collection>(_ bytes: C) -> Bool where C.Element == UInt8 {
+        for byte in bytes {
+            if byte >= 0x80 { return true }
+            switch byte {
+            case 0x23, 0x2A, 0x2B, 0x2D, 0x30...0x39, 0x3E, 0x5B, 0x5F, 0x60:
+                // #, *, +, -, 0-9, >, [, _, `
+                return true
+            default:
+                continue
+            }
+        }
+        return false
     }
 
     public func apply(_ input: String) throws -> TransformOutput {

@@ -197,7 +197,8 @@ private func text(_ s: String) -> ClipCapture {
     let json500KB =
         "[" + Array(repeating: #"{"key":"value","count":42}"#, count: 18_000).joined(separator: ",") + "]"
     let md500KB =
-        "# Title\n\n" + String(repeating: "Some **bold** text and `code`.\n", count: 15_000)
+        "# Title\n\n- Item one\n- Item two\n\n"
+        + String(repeating: "Some **bold** text and `code`.\n", count: 15_000)
 
     let now = Date()
     let plainId = try await store.insert(text(plain500KB), now: now)

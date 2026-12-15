@@ -14,11 +14,19 @@ public struct CleanTransform: Transform {
         if String.isWhitespaceOrNewline(first) || String.isWhitespaceOrNewline(last) {
             return true
         }
+        return text.utf8.withContiguousStorageIfAvailable { Self.scanBytes($0) }
+            ?? Self.scanBytes(text.utf8)
+    }
+
+    private static func scanBytes<C: Collection>(_ bytes: C) -> Bool where C.Element == UInt8 {
         var prevWasSpace = false
+        var prevByte: UInt8 = 0
         var newlineRun = 0
-        for scalar in scalars {
-            switch scalar.value {
-            case 0x0D, 0x09, 0xAD:  // \r, \t, soft hyphen
+        for byte in bytes {
+            switch byte {
+            case 0x0D, 0x09:  // \r, \t
+                return true
+            case 0xAD where prevByte == 0xC2:  // U+00AD soft hyphen (UTF-8: C2 AD)
                 return true
             case 0x20:  // ' '
                 if prevWasSpace { return true }
@@ -32,6 +40,7 @@ public struct CleanTransform: Transform {
                 prevWasSpace = false
                 newlineRun = 0
             }
+            prevByte = byte
         }
         return false
     }
