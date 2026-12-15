@@ -465,10 +465,26 @@ public struct SettingsView: View {
                 }
                 .padding(.vertical, 2)
             case .downloading(let release, let progress):
+                let clampedProgress = progress.flatMap { value in
+                    value.isFinite ? min(max(value, 0), 1) : nil
+                }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Downloading Pano \(release.version)…")
-                    if let progress {
-                        ProgressView(value: progress)
+                    HStack(spacing: 8) {
+                        Text("Downloading Pano \(release.version)…")
+                        Spacer()
+                        if let clampedProgress {
+                            Text("\(Int((clampedProgress * 100).rounded()))%")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                                .frame(minWidth: 34, alignment: .trailing)
+                        }
+                        Button("Cancel") { update.cancelDownload() }
+                            .pointer()
+                            .accessibilityLabel("Cancel download")
+                    }
+                    if let clampedProgress {
+                        ProgressView(value: clampedProgress)
                     } else {
                         ProgressView()
                     }
@@ -480,21 +496,36 @@ public struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             case .openedInstaller(let release, let message):
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 8) {
                     Text(message)
                         .font(.system(size: 12))
-                    Link("Release notes", destination: release.releasePageURL)
-                        .font(.system(size: 12))
-                        .pointer()
+                    HStack(spacing: 10) {
+                        Button("Check for Updates") { update.checkNow() }
+                            .pointer()
+                            .accessibilityLabel("Check for updates")
+                        Button("Dismiss") { update.dismissOpenedInstaller() }
+                            .pointer()
+                            .accessibilityLabel("Dismiss installer notice")
+                        Link("Release notes", destination: release.releasePageURL)
+                            .font(.system(size: 12))
+                            .pointer()
+                    }
                 }
-            case .failed(let message, let fallbackURL):
+            case .failed(let message, let fallbackURL, let release):
                 VStack(alignment: .leading, spacing: 8) {
                     Text(message)
                         .font(.system(size: 12))
                         .foregroundStyle(.orange)
                     HStack(spacing: 10) {
-                        Button("Try Again") { update.checkNow() }
-                            .pointer()
+                        if release != nil {
+                            Button("Retry Install") { update.installAvailable() }
+                                .pointer()
+                                .accessibilityLabel("Retry installing update")
+                        } else {
+                            Button("Try Again") { update.checkNow() }
+                                .pointer()
+                                .accessibilityLabel("Try checking for updates again")
+                        }
                         if let fallbackURL {
                             Link("Open Releases", destination: fallbackURL)
                                 .font(.system(size: 12))
