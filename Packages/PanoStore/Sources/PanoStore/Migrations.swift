@@ -1,4 +1,3 @@
-import Foundation
 import GRDB
 
 /// The schema is defined here as raw SQL migrations, one per change, never edited once
@@ -98,6 +97,136 @@ enum Migrations {
         migrator.registerMigration("v1.1-indexes") { db in
             try db.execute(
                 sql: "CREATE INDEX IF NOT EXISTS idx_clip_pinned_last_seen ON clip(is_pinned DESC, last_seen_at DESC)"
+            )
+        }
+
+        migrator.registerMigration("v1.2-scope-fts-update-trigger") { db in
+            try db.execute(
+                sql: """
+                    DROP TRIGGER IF EXISTS clip_au;
+                    CREATE TRIGGER clip_au AFTER UPDATE OF content, ocr_text ON clip BEGIN
+                        INSERT INTO clip_fts(clip_fts, rowid, content, ocr_text)
+                        VALUES ('delete', old.id, old.content, old.ocr_text);
+                        INSERT INTO clip_fts(rowid, content, ocr_text)
+                        VALUES (new.id, new.content, new.ocr_text);
+                    END;
+                    """
+            )
+        }
+
+        migrator.registerMigration("v1.2-filtered-search-indexes") { db in
+            try db.execute(
+                sql: """
+                    CREATE INDEX IF NOT EXISTS idx_clip_source_pinned_last_seen
+                        ON clip(source_bundle_id, is_pinned DESC, last_seen_at DESC);
+                    CREATE INDEX IF NOT EXISTS idx_clip_kind_pinned_last_seen
+                        ON clip(kind, is_pinned DESC, last_seen_at DESC);
+                    """
+            )
+        }
+
+        migrator.registerMigration("v1.2-source-app-summary") { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE source_app_summary (
+                        source_bundle_id TEXT PRIMARY KEY,
+                        source_name      TEXT,
+                        clip_count       INTEGER NOT NULL,
+                        last_seen_at     REAL NOT NULL
+                    );
+
+                    CREATE INDEX idx_source_app_summary_last_seen
+                        ON source_app_summary(last_seen_at DESC);
+
+                    INSERT INTO source_app_summary (source_bundle_id, source_name, clip_count, last_seen_at)
+                    SELECT source_bundle_id, MAX(source_name), COUNT(*), MAX(last_seen_at)
+                    FROM clip
+                    WHERE source_bundle_id IS NOT NULL
+                    GROUP BY source_bundle_id;
+
+                    CREATE TRIGGER clip_source_summary_ai
+                    AFTER INSERT ON clip
+                    WHEN new.source_bundle_id IS NOT NULL
+                    BEGIN
+                        INSERT INTO source_app_summary (source_bundle_id, source_name, clip_count, last_seen_at)
+                        VALUES (new.source_bundle_id, new.source_name, 1, new.last_seen_at)
+                        ON CONFLICT(source_bundle_id) DO UPDATE SET
+                            source_name  = COALESCE(excluded.source_name, source_app_summary.source_name),
+                            clip_count   = source_app_summary.clip_count + 1,
+                            last_seen_at = MAX(source_app_summary.last_seen_at, excluded.last_seen_at);
+                    END;
+
+                    CREATE TRIGGER clip_source_summary_au
+                    AFTER UPDATE OF last_seen_at, source_name ON clip
+                    WHEN new.source_bundle_id IS NOT NULL
+                    BEGIN
+                        UPDATE source_app_summary
+                        SET source_name = COALESCE(new.source_name, source_name),
+                            last_seen_at = CASE
+                                WHEN new.last_seen_at >= last_seen_at THEN new.last_seen_at
+                                WHEN old.last_seen_at >= last_seen_at THEN (
+                                    SELECT last_seen_at FROM clip
+                                    WHERE source_bundle_id = new.source_bundle_id
+                                    ORDER BY last_seen_at DESC
+                                    LIMIT 1
+                                )
+                                ELSE last_seen_at
+                            END
+                        WHERE source_bundle_id = new.source_bundle_id;
+                    END;
+
+                    CREATE TRIGGER clip_source_summary_ad
+                    AFTER DELETE ON clip
+                    WHEN old.source_bundle_id IS NOT NULL
+                    BEGIN
+                        DELETE FROM source_app_summary
+                        WHERE source_bundle_id = old.source_bundle_id AND clip_count <= 1;
+
+                        UPDATE source_app_summary
+                        SET clip_count = clip_count - 1,
+                            last_seen_at = CASE
+                                WHEN old.last_seen_at >= last_seen_at THEN COALESCE(
+                                    (
+                                        SELECT last_seen_at FROM clip
+                                        WHERE source_bundle_id = old.source_bundle_id
+                                        ORDER BY last_seen_at DESC
+                                        LIMIT 1
+                                    ),
+                                    last_seen_at
+                                )
+                                ELSE last_seen_at
+                            END
+                        WHERE source_bundle_id = old.source_bundle_id;
+                    END;
+                    """
+            )
+        }
+
+        migrator.registerMigration("v1.2-exclude-masked-fts") { db in
+            try db.execute(
+                sql: """
+                    INSERT INTO clip_fts(clip_fts, rowid, content, ocr_text)
+                    SELECT 'delete', id, content, ocr_text FROM clip WHERE is_masked = 1;
+
+                    DROP TRIGGER IF EXISTS clip_ai;
+                    DROP TRIGGER IF EXISTS clip_ad;
+                    DROP TRIGGER IF EXISTS clip_au;
+
+                    CREATE TRIGGER clip_ai AFTER INSERT ON clip WHEN new.is_masked = 0 BEGIN
+                        INSERT INTO clip_fts(rowid, content, ocr_text)
+                        VALUES (new.id, new.content, new.ocr_text);
+                    END;
+                    CREATE TRIGGER clip_ad AFTER DELETE ON clip WHEN old.is_masked = 0 BEGIN
+                        INSERT INTO clip_fts(clip_fts, rowid, content, ocr_text)
+                        VALUES ('delete', old.id, old.content, old.ocr_text);
+                    END;
+                    CREATE TRIGGER clip_au AFTER UPDATE OF content, ocr_text ON clip WHEN new.is_masked = 0 BEGIN
+                        INSERT INTO clip_fts(clip_fts, rowid, content, ocr_text)
+                        VALUES ('delete', old.id, old.content, old.ocr_text);
+                        INSERT INTO clip_fts(rowid, content, ocr_text)
+                        VALUES (new.id, new.content, new.ocr_text);
+                    END;
+                    """
             )
         }
 

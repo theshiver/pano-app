@@ -6,6 +6,7 @@ public struct PanelView: View {
     @State private var model: PanelModel
     @FocusState private var searchFocused: Bool
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     public init(model: PanelModel) {
         _model = State(initialValue: model)
@@ -20,10 +21,8 @@ public struct PanelView: View {
                     VStack(spacing: 0) {
                         searchRow
                         Divider()
-                        if showQuickFilters {
-                            quickFilterStrip
-                            Divider()
-                        }
+                        filterBar
+                        Divider()
                         ClipListView(model: model)
                     }
                     .frame(width: Theme.listWidth)
@@ -52,15 +51,18 @@ public struct PanelView: View {
         .clipShape(RoundedRectangle(cornerRadius: Theme.cornerRadius))
         .overlay(
             RoundedRectangle(cornerRadius: Theme.cornerRadius)
-                .strokeBorder(.primary.opacity(scheme == .dark ? 0.14 : 0.10), lineWidth: 0.5)
+                .strokeBorder(
+                    Theme.border(scheme, contrast: contrast),
+                    lineWidth: contrast == .increased ? 1 : 0.5
+                )
         )
         .onModifierKeysChanged(mask: .command) { _, new in
             model.commandHeld = new.contains(.command)
         }
         .onAppear {
-            model.activate()
             searchFocused = true
         }
+        .onDisappear { model.deactivate() }
         .onChange(of: model.focusRequests) { searchFocused = true }
     }
 
@@ -68,13 +70,69 @@ public struct PanelView: View {
         model.query.isEmpty && model.selectedAppId == nil && model.selectedPinboardId == nil
     }
 
+    private var filterBar: some View {
+        Group {
+            if showQuickFilters {
+                quickFilterStrip
+            } else {
+                activeFilterSummary
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: Theme.filterBarHeight)
+    }
+
+    private var activeFilterDescription: String {
+        var parts: [String] = []
+        if let boardId = model.selectedPinboardId,
+            let board = model.pinboards.first(where: { $0.id == boardId })
+        {
+            parts.append(board.name)
+        }
+        if let appId = model.selectedAppId {
+            let appName = model.apps.first(where: { $0.id == appId })?.name ?? appId
+            parts.append(appName)
+        }
+        let trimmed = model.query.trimmingCharacters(in: .whitespaces)
+        if !trimmed.isEmpty {
+            parts.append(trimmed)
+        }
+        if parts.isEmpty {
+            return String(localized: "Filtered", bundle: .module)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var activeFilterSummary: some View {
+        HStack(spacing: 6) {
+            Text(activeFilterDescription)
+                .font(Theme.chipFont)
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Spacer(minLength: 6)
+            Button(String(localized: "Clear", bundle: .module)) {
+                model.clearFilters()
+                searchFocused = true
+            }
+            .font(Theme.chipFont)
+            .buttonStyle(.plain)
+            .foregroundStyle(Theme.accent)
+            .focusable(false)
+            .pointer()
+            .accessibilityLabel(String(localized: "Clear active filters", bundle: .module))
+        }
+        .padding(.horizontal, 12)
+        .accessibilityElement(children: .contain)
+    }
+
     private var quickFilterStrip: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                quickPill("Code", token: "type:code ")
-                quickPill("Images · OCR", token: "type:image ")
-                quickPill("Colours", token: "type:colour ")
-                quickPill("Pinned", token: "pinned: ")
+                quickPill(String(localized: "Code", bundle: .module), token: "type:code ")
+                quickPill(String(localized: "Images · OCR", bundle: .module), token: "type:image ")
+                quickPill(String(localized: "Colours", bundle: .module), token: "type:colour ")
+                quickPill(String(localized: "Pinned", bundle: .module), token: "pinned: ")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
@@ -87,18 +145,25 @@ public struct PanelView: View {
         } label: {
             Text(label)
                 .font(Theme.chipFont)
-                .foregroundStyle(Theme.secondary(scheme))
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)
                 .background(
                     RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.primary.opacity(scheme == .dark ? 0.06 : 0.04))
+                        .fill(Theme.subtleFill(scheme, contrast: contrast))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .strokeBorder(
+                            contrast == .increased ? Theme.chipBorder(scheme, contrast: contrast) : .clear,
+                            lineWidth: 1
+                        )
                 )
         }
         .buttonStyle(.plain)
         .focusable(false)
         .pointer()
-        .accessibilityLabel("Filter by \(label)")
+        .accessibilityLabel(String(localized: "Filter by \(label)", bundle: .module))
     }
 
     private var rail: some View {
@@ -112,13 +177,13 @@ public struct PanelView: View {
     private var searchRow: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .foregroundStyle(Theme.secondary(scheme))
+                .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                 .accessibilityHidden(true)
             TextField("", text: $model.query)
                 .textFieldStyle(.plain)
                 .font(Theme.searchFont)
                 .focused($searchFocused)
-                .accessibilityLabel("Search clipboard history")
+                .accessibilityLabel(String(localized: "Search clipboard history", bundle: .module))
                 .background(alignment: .leading) {
                     if model.query.isEmpty { SearchHints() } else { ghostCompletion }
                 }
@@ -162,6 +227,13 @@ public struct PanelView: View {
                     model.togglePinSelected()
                     return .handled
                 }
+                .onKeyPress(characters: CharacterSet(charactersIn: "rR"), phases: .down) { press in
+                    guard press.modifiers.contains(.command), model.selectedItem?.isMasked == true else {
+                        return .ignored
+                    }
+                    model.toggleRevealSelected()
+                    return .handled
+                }
 
             if !model.query.isEmpty {
                 Button {
@@ -170,12 +242,12 @@ public struct PanelView: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
-                        .foregroundStyle(Theme.secondary(scheme))
+                        .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                 }
                 .buttonStyle(.plain)
                 .focusable(false)
                 .pointer()
-                .accessibilityLabel("Clear search")
+                .accessibilityLabel(String(localized: "Clear search", bundle: .module))
             }
         }
         .padding(.horizontal, 13)
@@ -184,11 +256,15 @@ public struct PanelView: View {
 
     @ViewBuilder private var ghostCompletion: some View {
         if let completion = model.completion {
-            (Text(model.query).foregroundColor(.clear) + Text(completion).foregroundColor(Theme.secondary(scheme)))
+            let suggested = "\(model.query)\(completion)"
+            (Text(model.query).foregroundColor(.clear)
+                + Text(completion).foregroundColor(Theme.secondary(scheme, contrast: contrast)))
                 .font(Theme.searchFont)
                 .lineLimit(1)
                 .allowsHitTesting(false)
-                .accessibilityLabel("Suggestion: \(model.query)\(completion). Press Tab to accept.")
+                .accessibilityLabel(
+                    String(localized: "Suggestion: \(suggested). Press Tab to accept.", bundle: .module)
+                )
         }
     }
 }

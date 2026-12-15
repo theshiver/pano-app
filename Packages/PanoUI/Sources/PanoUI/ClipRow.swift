@@ -1,6 +1,5 @@
 import AppKit
 import PanoStore
-import PanoTransforms
 import SwiftUI
 
 struct ClipRow: View, Equatable {
@@ -10,6 +9,7 @@ struct ClipRow: View, Equatable {
     let showLanguage: Bool
     let loadThumbnail: @MainActor @Sendable (Int64) async -> NSImage?
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var hovered = false
     @State private var thumbnail: NSImage?
 
@@ -50,7 +50,7 @@ struct ClipRow: View, Equatable {
                     .truncationMode(.tail)
                 Text(meta)
                     .font(Theme.rowMeta)
-                    .foregroundStyle(Theme.secondary(scheme))
+                    .foregroundStyle(Theme.secondary(scheme, contrast: contrast))
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -58,7 +58,7 @@ struct ClipRow: View, Equatable {
                 Image(systemName: "pin.fill")
                     .font(.system(size: 10))
                     .foregroundStyle(Theme.brandAccent)
-                    .accessibilityLabel("pinned")
+                    .accessibilityHidden(true)
             }
             if let quickRank {
                 Text("⌘\(quickRank)")
@@ -66,7 +66,11 @@ struct ClipRow: View, Equatable {
                     .foregroundStyle(Theme.accent)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: 4).fill(Theme.accent.opacity(0.12)))
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Theme.selectionFill(scheme, contrast: contrast)))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4)
+                            .strokeBorder(Theme.selectionBorder(contrast), lineWidth: 0.75)
+                    )
                     .accessibilityHidden(true)
             }
         }
@@ -75,6 +79,10 @@ struct ClipRow: View, Equatable {
         .background(
             RoundedRectangle(cornerRadius: Theme.rowCorner)
                 .fill(rowFill)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.rowCorner)
+                .strokeBorder(isSelected ? Theme.selectionBorder(contrast) : .clear, lineWidth: 1.25)
         )
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
@@ -87,36 +95,30 @@ struct ClipRow: View, Equatable {
             thumbnail = await loadThumbnail(item.id)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityText(preview: preview, metadata: meta))
+        .accessibilityLabel(Self.accessibilityText(for: item, preview: preview, metadata: meta))
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
     }
 
     private var rowFill: Color {
         if isSelected {
-            return Theme.accent.opacity(scheme == .dark ? 0.28 : 0.14)
+            return Theme.selectionFill(scheme, contrast: contrast)
         }
         if hovered {
-            return Color.primary.opacity(scheme == .dark ? 0.06 : 0.04)
+            return Theme.subtleFill(scheme, contrast: contrast)
         }
         return .clear
     }
 
     var firstLine: String {
-        guard let content = item.content, !content.isEmpty else { return placeholder }
-        return String(content.prefix(200).prefix { $0 != "\n" })
-    }
-
-    private var placeholder: String {
-        switch item.kind {
-        case .image: return "Image"
-        case .file: return "File"
-        default: return ""
-        }
+        Self.previewLine(for: item)
     }
 
     var metadata: String {
         var parts: [String] = []
-        if item.isMasked { parts.append("not stored") }
-        if showLanguage, item.kind == .code, let language = PreviewCache.shared.language(for: item) {
+        if item.isMasked {
+            parts.append(contentsOf: MaskedCopy.rowMetadataParts(for: item))
+        }
+        if showLanguage, !item.isMasked, item.kind == .code, let language = PreviewCache.shared.language(for: item) {
             parts.append(language.rawValue)
         }
         if let source = item.sourceName ?? item.sourceBundleId { parts.append(source) }
@@ -126,11 +128,31 @@ struct ClipRow: View, Equatable {
     }
 
     var accessibilityText: String {
-        accessibilityText(preview: firstLine, metadata: metadata)
+        Self.accessibilityText(for: item, preview: firstLine, metadata: metadata)
     }
 
-    func accessibilityText(preview: String, metadata: String) -> String {
-        "\(item.kind.rawValue), \(item.isMasked ? "hidden" : preview), \(metadata)"
+    nonisolated static func previewLine(for item: ClipListItem) -> String {
+        guard let content = item.content, !content.isEmpty else { return placeholder(for: item.kind) }
+        return String(content.prefix(200).prefix { !$0.isNewline })
+    }
+
+    nonisolated static func placeholder(for kind: Clip.Kind) -> String {
+        switch kind {
+        case .image: return String(localized: "Image", bundle: .module)
+        case .file: return String(localized: "File", bundle: .module)
+        default: return ""
+        }
+    }
+
+    nonisolated static func accessibilityText(
+        for item: ClipListItem, preview: String? = nil, metadata: String
+    ) -> String {
+        var parts: [String] = [kindDisplayName(item.kind)]
+        let summary = item.isMasked ? MaskedCopy.hiddenLabel() : (preview ?? previewLine(for: item))
+        if !summary.isEmpty { parts.append(summary) }
+        if item.isPinned { parts.append(String(localized: "pinned", bundle: .module)) }
+        if !metadata.isEmpty { parts.append(metadata) }
+        return parts.joined(separator: ", ")
     }
 
     @ViewBuilder private var kindBadge: some View {
@@ -140,11 +162,23 @@ struct ClipRow: View, Equatable {
                 .scaledToFill()
                 .frame(width: Theme.dotSize, height: Theme.dotSize)
                 .clipShape(RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator, lineWidth: 0.5))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(
+                            Theme.border(scheme, contrast: contrast),
+                            lineWidth: contrast == .increased ? 1 : 0.5
+                        )
+                )
         } else if item.kind == .colour, let swatch = PreviewCache.shared.swatchColor(for: item) {
             RoundedRectangle(cornerRadius: 5)
                 .fill(swatch)
-                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.separator, lineWidth: 0.5))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .strokeBorder(
+                            Theme.border(scheme, contrast: contrast),
+                            lineWidth: contrast == .increased ? 1 : 0.5
+                        )
+                )
         } else {
             let (symbol, tint) = kindStyle
             Image(systemName: symbol)
@@ -163,17 +197,29 @@ struct ClipRow: View, Equatable {
         case .colour: return ("paintpalette", .pink)
         case .code: return ("chevron.left.forwardslash.chevron.right", .green)
         case .richtext: return ("textformat", .teal)
-        case .text: return ("text.alignleft", Theme.secondary(scheme))
+        case .text: return ("text.alignleft", Theme.secondary(scheme, contrast: contrast))
         }
     }
 
-    static func age(_ date: Date) -> String {
-        let seconds = Int(Date().timeIntervalSince(date))
+    nonisolated static func kindDisplayName(_ kind: Clip.Kind, bundle: Bundle = .module) -> String {
+        switch kind {
+        case .text: return String(localized: "text", bundle: bundle)
+        case .url: return String(localized: "URL", bundle: bundle)
+        case .image: return String(localized: "image", bundle: bundle)
+        case .file: return String(localized: "file", bundle: bundle)
+        case .colour: return String(localized: "colour", bundle: bundle)
+        case .code: return String(localized: "code", bundle: bundle)
+        case .richtext: return String(localized: "rich text", bundle: bundle)
+        }
+    }
+
+    nonisolated static func age(_ date: Date, relativeTo now: Date = Date(), bundle: Bundle = .module) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(date)))
         switch seconds {
-        case ..<60: return "now"
-        case ..<3600: return "\(seconds / 60)m"
-        case ..<86400: return "\(seconds / 3600)h"
-        default: return "\(seconds / 86400)d"
+        case ..<60: return String(localized: "now", bundle: bundle)
+        case ..<3600: return String(localized: "\(seconds / 60)m", bundle: bundle)
+        case ..<86400: return String(localized: "\(seconds / 3600)h", bundle: bundle)
+        default: return String(localized: "\(seconds / 86400)d", bundle: bundle)
         }
     }
 }

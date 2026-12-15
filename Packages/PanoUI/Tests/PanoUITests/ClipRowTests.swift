@@ -92,7 +92,7 @@ private func makeModel() throws -> (PanelModel, Store, URL) {
         ),
         isSelected: false
     )
-    #expect(masked.accessibilityText == "text, hidden, not stored · 1Password · now")
+    #expect(masked.accessibilityText == "text, hidden, hidden · 1Password · now")
 
     let imageNil = ClipRow(
         item: makeItem(kind: .image, content: nil, sourceName: "Preview", lastSeenAt: now),

@@ -25,20 +25,14 @@ public enum CaptureBuilder {
     /// representation is present (nothing worth storing).
     /// `maskSecrets` (Settings, off by default) hides API keys/JWTs/card numbers and shortens their retention.
     public static func build(_ input: Input, maskSecrets: Bool = false) -> ClipCapture? {
-        let present = Set(input.utis)
-        if !present.isDisjoint(with: PasteboardUTIs.markers) { return nil }
+        guard let filtered = PasteboardUTIs.filteredUTIs(from: input.utis) else { return nil }
 
-        var reps: [ClipCapture.Representation] = []
-        var keptUTIs = Set<String>()
-        for uti in input.utis where PasteboardUTIs.whitelist.contains(uti) && !keptUTIs.contains(uti) {
-            guard let data = input.data[uti] else { continue }
-            // PNG wins over TIFF: drop TIFF when a PNG is also present (docs/03-data-model.md).
-            if uti == PasteboardUTIs.tiff && present.contains(PasteboardUTIs.png) { continue }
-            reps.append(.init(uti: uti, data: data))
-            keptUTIs.insert(uti)
+        let reps: [ClipCapture.Representation] = filtered.compactMap { uti in
+            input.data[uti].map { ClipCapture.Representation(uti: uti, data: $0) }
         }
         guard !reps.isEmpty else { return nil }
 
+        let keptUTIs = Set(reps.map(\.uti))
         let text = input.data[PasteboardUTIs.plainText].flatMap { String(data: $0, encoding: .utf8) }
         let kind = ClipClassifier.kind(utis: keptUTIs, text: text)
         let sensitivity = maskSecrets ? SensitiveScanner.classify(text) : .none
@@ -49,7 +43,6 @@ public enum CaptureBuilder {
             representations: reps,
             sourceBundleId: input.sourceBundleId,
             sourceName: input.sourceName,
-            language: nil,
             sensitivity: sensitivity,
             isMasked: sensitivity != .none
         )
