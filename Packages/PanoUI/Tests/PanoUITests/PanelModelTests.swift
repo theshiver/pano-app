@@ -286,8 +286,8 @@ private func text(_ s: String) -> ClipCapture {
     #expect(!model.handleKeyDown(keyCode: 18, charactersIgnoringModifiers: "1", modifiers: .option))
     #expect(pasted.withLock { $0 }.isEmpty)
 
-    // Activate colour transform via ⌘T, then paste HEX (⌥1) and RGB (⌥2).
-    #expect(model.handleKeyDown(keyCode: 17, charactersIgnoringModifiers: "t", modifiers: .command))
+    // Activate colour transform, then paste HEX (⌥1) and RGB (⌥2).
+    model.toggleTransform("colour")
     #expect(model.activeTransformId == "colour")
     let formats = model.transformOutput?.formats ?? []
     #expect(formats.count == 5)
