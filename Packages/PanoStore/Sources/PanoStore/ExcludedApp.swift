@@ -1,4 +1,3 @@
-import Foundation
 import GRDB
 
 /// An app Pano never records copies from (a privacy control). v1 excludes every kind; the

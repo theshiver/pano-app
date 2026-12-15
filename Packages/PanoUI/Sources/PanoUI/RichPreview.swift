@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 /// Renders RTF/HTML clips and Markdown HTML previews via AppKit's importers while stripping
 /// hard-coded colours and normalising extreme font sizes for the preview pane.

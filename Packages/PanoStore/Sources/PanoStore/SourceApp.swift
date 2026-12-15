@@ -1,4 +1,3 @@
-import Foundation
 import GRDB
 
 /// One source app for the panel's rail: the apps clips were copied from, most recently used first.

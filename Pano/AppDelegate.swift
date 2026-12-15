@@ -3,7 +3,6 @@ import Carbon.HIToolbox
 import PanoCore
 import PanoStore
 import PanoUI
-import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {

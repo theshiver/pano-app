@@ -1,5 +1,4 @@
 import AppKit
-import PanoCore
 import SwiftUI
 
 public struct SettingsView: View {

@@ -43,7 +43,6 @@ targets:
     dependencies:
       - package: PanoCore
       - package: PanoStore
-      - package: PanoTransforms
       - package: PanoUI
     info:
       path: Pano/Info.plist

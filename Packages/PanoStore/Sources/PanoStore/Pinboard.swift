@@ -1,4 +1,3 @@
-import Foundation
 import GRDB
 
 /// A named, coloured collection of clips (docs/01-product.md: "simple: name, colour, icon").

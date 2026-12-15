@@ -1,5 +1,3 @@
-import Foundation
-
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case general, history, privacy, about
 

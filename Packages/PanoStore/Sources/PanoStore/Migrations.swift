@@ -1,4 +1,3 @@
-import Foundation
 import GRDB
 
 /// The schema is defined here as raw SQL migrations, one per change, never edited once
