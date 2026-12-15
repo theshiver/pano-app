@@ -217,6 +217,50 @@ private func blobURL(for clipId: Int64, in store: Store, folder: URL) async thro
     #expect(try await store.excludedBundleIds() == ["com.1password.1password"])
 }
 
+@Test func excludedKindsRoundTripAndUpdate() async throws {
+    let (store, folder) = try tempStore()
+    defer { try? FileManager.default.removeItem(at: folder) }
+
+    #expect(ExcludedApp.encodeKinds(nil) == nil)
+    #expect(ExcludedApp.encodeKinds([]) == nil)
+    #expect(ExcludedApp.encodeKinds([.image, .file]) == #"["file","image"]"#)
+    #expect(ExcludedApp.decodeKinds(nil) == nil)
+    #expect(ExcludedApp.decodeKinds("") == nil)
+    #expect(ExcludedApp.decodeKinds("[]") == nil)
+    #expect(ExcludedApp.decodeKinds(#"["image","url"]"#) == [.image, .url])
+
+    try await store.addExcludedApp(bundleId: "com.1password.1password", displayName: "1Password")
+    try await store.addExcludedApp(
+        bundleId: "com.figma.Desktop",
+        displayName: "Figma",
+        excludedKinds: [.image, .file]
+    )
+
+    let apps = try await store.excludedApps()
+    let onePassword = try #require(apps.first { $0.bundleId == "com.1password.1password" })
+    #expect(onePassword.excludedKinds == nil)
+    #expect(onePassword.excludesAllKinds)
+    #expect(Clip.Kind.allCases.allSatisfy { onePassword.excludes($0) })
+
+    let figma = try #require(apps.first { $0.bundleId == "com.figma.Desktop" })
+    #expect(figma.excludedKinds == [.image, .file])
+    #expect(!figma.excludesAllKinds)
+    #expect(figma.excludes(.image))
+    #expect(figma.excludes(.file))
+    #expect(!figma.excludes(.text))
+
+    try await store.updateExcludedKinds(bundleId: "com.figma.Desktop", excludedKinds: [.url])
+    let updated = try #require(try await store.excludedApps().first { $0.bundleId == "com.figma.Desktop" })
+    #expect(updated.excludedKinds == [.url])
+    #expect(updated.excludes(.url))
+    #expect(!updated.excludes(.image))
+
+    try await store.updateExcludedKinds(bundleId: "com.figma.Desktop", excludedKinds: [])
+    let reset = try #require(try await store.excludedApps().first { $0.bundleId == "com.figma.Desktop" })
+    #expect(reset.excludedKinds == nil)
+    #expect(reset.excludesAllKinds)
+}
+
 @Test func ocrTextMakesImageSearchable() async throws {
     let (store, folder) = try tempStore()
     defer { try? FileManager.default.removeItem(at: folder) }

@@ -51,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let engine = CaptureEngine(store: store)
         self.engine = engine
         Task { [weak self] in
-            await engine.setExcludedBundleIds((try? await store.excludedBundleIds()) ?? [])
+            await engine.setExclusions((try? await store.excludedApps()) ?? [])
             await engine.setOCREnabled(prefs.ocrEnabled)
             await engine.setMaskSecrets(prefs.maskSecrets)
             await engine.setOnChange { [weak self] in
@@ -221,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func reloadExclusions() {
         guard let store, let engine else { return }
-        Task { await engine.setExcludedBundleIds((try? await store.excludedBundleIds()) ?? []) }
+        Task { await engine.setExclusions((try? await store.excludedApps()) ?? []) }
     }
 
     private func installHotKey() {

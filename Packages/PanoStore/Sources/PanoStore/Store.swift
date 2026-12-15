@@ -483,12 +483,27 @@ public actor Store {
         }
     }
 
-    public func addExcludedApp(bundleId: String, displayName: String) throws {
+    public func addExcludedApp(
+        bundleId: String,
+        displayName: String,
+        excludedKinds: Set<Clip.Kind>? = nil
+    ) throws {
+        let encodedKinds = ExcludedApp.encodeKinds(excludedKinds)
         _ = try dbQueue.write { db in
             try db.execute(
                 sql:
-                    "INSERT OR REPLACE INTO excluded_app (bundle_id, display_name, excluded_kinds) VALUES (?, ?, NULL)",
-                arguments: [bundleId, displayName]
+                    "INSERT OR REPLACE INTO excluded_app (bundle_id, display_name, excluded_kinds) VALUES (?, ?, ?)",
+                arguments: [bundleId, displayName, encodedKinds]
+            )
+        }
+    }
+
+    public func updateExcludedKinds(bundleId: String, excludedKinds: Set<Clip.Kind>?) throws {
+        let encodedKinds = ExcludedApp.encodeKinds(excludedKinds)
+        _ = try dbQueue.write { db in
+            try db.execute(
+                sql: "UPDATE excluded_app SET excluded_kinds = ? WHERE bundle_id = ?",
+                arguments: [encodedKinds, bundleId]
             )
         }
     }
