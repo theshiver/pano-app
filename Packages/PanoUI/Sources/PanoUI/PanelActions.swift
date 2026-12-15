@@ -13,18 +13,22 @@ public struct PanelActions: Sendable {
     /// Opens the Settings window (the panel's ⚙︎; the only route when the menu-bar icon is hidden).
     public var openSettings: @Sendable () -> Void
     public var openUpdates: @Sendable () -> Void
+    /// Opens a validated URL clip in the default handler.
+    public var openURL: @Sendable (_ url: URL) -> Void
 
     public init(
         paste: @escaping @Sendable (_ id: Int64, _ plainText: Bool) -> Void,
         pasteText: @escaping @Sendable (_ text: String, _ html: String?) -> Void,
         close: @escaping @Sendable () -> Void,
         openSettings: @escaping @Sendable () -> Void = {},
-        openUpdates: @escaping @Sendable () -> Void = {}
+        openUpdates: @escaping @Sendable () -> Void = {},
+        openURL: @escaping @Sendable (_ url: URL) -> Void = { _ in }
     ) {
         self.paste = paste
         self.pasteText = pasteText
         self.close = close
         self.openSettings = openSettings
         self.openUpdates = openUpdates
+        self.openURL = openURL
     }
 }

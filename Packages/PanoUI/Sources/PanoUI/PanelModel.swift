@@ -303,6 +303,51 @@ public final class PanelModel {
         activeTransformId = (activeTransformId == id) ? nil : id
     }
 
+    @discardableResult
+    public func cycleTransform(forward: Bool = true) -> Bool {
+        guard !availableTransforms.isEmpty else { return false }
+        let states: [String?] = [nil] + availableTransforms.map(\.id)
+        let current = states.firstIndex(of: activeTransformId) ?? 0
+        let next = (current + (forward ? 1 : -1) + states.count) % states.count
+        activeTransformId = states[next]
+        return true
+    }
+
+    @discardableResult
+    public func pasteColourFormat(rank: Int) -> Bool {
+        guard let formats = transformOutput?.formats, formats.indices.contains(rank - 1) else {
+            return false
+        }
+        prefs?.usedPowerFeature = true
+        actions.pasteText(formats[rank - 1].value, nil)
+        return true
+    }
+
+    public var selectedURL: URL? {
+        guard let item = selectedItem, item.kind == .url, !item.isMasked,
+            let raw = item.content?.trimmingCharacters(in: .whitespacesAndNewlines),
+            !raw.contains(where: \.isWhitespace),
+            let url = URL(string: raw),
+            let scheme = url.scheme?.lowercased()
+        else {
+            return nil
+        }
+        if scheme == "mailto" {
+            return url.absoluteString.contains("@") ? url : nil
+        }
+        guard ["http", "https", "ftp"].contains(scheme), url.host?.isEmpty == false else {
+            return nil
+        }
+        return url
+    }
+
+    @discardableResult
+    public func openSelectedURL() -> Bool {
+        guard let url = selectedURL else { return false }
+        actions.openURL(url)
+        return true
+    }
+
     public func toggleHighlight() {
         highlightCode.toggle()
     }
@@ -341,6 +386,112 @@ public final class PanelModel {
     }
 
     // MARK: Keyboard & Row Actions
+
+    public func handleKeyDown(
+        keyCode: UInt16,
+        charactersIgnoringModifiers: String?,
+        modifiers: NSEvent.ModifierFlags
+    ) -> Bool {
+        let mods = modifiers.intersection([.command, .shift, .option, .control])
+        switch keyCode {
+        case 125 where mods.isEmpty:  // ↓
+            moveSelection(by: 1)
+            return true
+        case 126 where mods.isEmpty:  // ↑
+            moveSelection(by: -1)
+            return true
+        case 36, 76:  // ⏎ / ⇧⏎
+            guard mods.isEmpty || mods == .shift else { break }
+            pasteSelected(plainText: mods.contains(.shift))
+            return true
+        case 53 where mods.isEmpty:  // Esc
+            if !query.isEmpty {
+                query = ""
+            } else {
+                close()
+            }
+            return true
+        case 51 where mods == .command:  // ⌘⌫
+            deleteSelected()
+            return true
+        case 43 where mods == .command:  // ⌘,
+            openSettings()
+            return true
+        default:
+            break
+        }
+
+        if let rank = Self.digitRank(keyCode: keyCode, charactersIgnoringModifiers: charactersIgnoringModifiers) {
+            if mods == .command {
+                pasteRank(rank)
+                return true
+            }
+            if mods == [.command, .shift] {
+                toggleSelectedClipInPinboard(rank: rank)
+                return true
+            }
+            if mods == .option, (1...5).contains(rank) {
+                return pasteColourFormat(rank: rank)
+            }
+        }
+
+        let key = charactersIgnoringModifiers?.lowercased() ?? ""
+        switch key {
+        case "n" where mods == .control:
+            moveSelection(by: 1)
+            return true
+        case "p" where mods == .control:
+            moveSelection(by: -1)
+            return true
+        case "," where mods == .command:
+            openSettings()
+            return true
+        case "p" where mods == .command:
+            togglePinSelected()
+            return true
+        case "[" where mods == .command:
+            moveAppSelection(by: -1)
+            return true
+        case "]" where mods == .command:
+            moveAppSelection(by: 1)
+            return true
+        case "f" where mods == .command:
+            requestSearchFocus()
+            return true
+        case "t" where mods == .command || mods == [.command, .shift]:
+            return cycleTransform(forward: !mods.contains(.shift))
+        case "h" where mods == [.command, .shift]:
+            guard selectedItem?.kind == .code else { return false }
+            toggleHighlight()
+            return true
+        case "o" where mods == [.command, .shift]:
+            guard let item = selectedItem, hasImage(item) else { return false }
+            toggleOCR()
+            return true
+        case "o" where mods == .command:
+            return openSelectedURL()
+        default:
+            return false
+        }
+    }
+
+    private static func digitRank(keyCode: UInt16, charactersIgnoringModifiers: String?) -> Int? {
+        if let chars = charactersIgnoringModifiers, chars.count == 1, let digit = Int(chars), (1...9).contains(digit) {
+            return digit
+        }
+        switch keyCode {
+        case 18: return 1
+        case 19: return 2
+        case 20: return 3
+        case 21: return 4
+        case 23: return 5
+        case 22: return 6
+        case 26: return 7
+        case 28: return 8
+        case 25: return 9
+        default: return nil
+        }
+    }
 
     public func moveSelection(by delta: Int) {
         guard !items.isEmpty else { return }

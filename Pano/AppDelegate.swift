@@ -97,6 +97,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             openUpdates: { [weak self] in
                 Task { @MainActor in self?.openUpdates() }
+            },
+            openURL: { [weak panel] url in
+                Task { @MainActor in
+                    panel?.hide(animated: false)
+                    NSWorkspace.shared.open(url)
+                }
             }
         )
         #if DIRECT_DISTRIBUTION

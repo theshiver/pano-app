@@ -101,24 +101,19 @@ final class PanelController: NSObject, NSWindowDelegate {
     private func installMonitors() {
         if keyMonitor == nil {
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-                guard let self, self.panel.isVisible else { return event }
-                let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-                switch event.keyCode {
-                case 43 where modifiers == .command:  // ⌘,
-                    self.model?.openSettings()
-                    return nil
-                case 51 where modifiers.contains(.command):  // ⌘⌫
-                    self.model?.deleteSelected()
-                    return nil
-                case 125 where modifiers.isEmpty:  // ↓
-                    self.model?.moveSelection(by: 1)
-                    return nil
-                case 126 where modifiers.isEmpty:  // ↑
-                    self.model?.moveSelection(by: -1)
-                    return nil
-                default:
+                guard let self, self.panel.isVisible,
+                    event.window === self.panel,
+                    self.panel.childWindows?.isEmpty ?? true,
+                    let model = self.model
+                else {
                     return event
                 }
+                let handled = model.handleKeyDown(
+                    keyCode: event.keyCode,
+                    charactersIgnoringModifiers: event.charactersIgnoringModifiers,
+                    modifiers: event.modifierFlags
+                )
+                return handled ? nil : event
             }
         }
         if outsideClickMonitor == nil {

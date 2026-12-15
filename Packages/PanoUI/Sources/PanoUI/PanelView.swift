@@ -124,45 +124,6 @@ public struct PanelView: View {
                     if model.query.isEmpty { SearchHints() } else { ghostCompletion }
                 }
                 .onKeyPress(.tab) { model.acceptCompletion() ? .handled : .ignored }
-                .onKeyPress(.downArrow) {
-                    model.moveSelection(by: 1); return .handled
-                }
-                .onKeyPress(.upArrow) {
-                    model.moveSelection(by: -1); return .handled
-                }
-                .onKeyPress(.escape) {
-                    if !model.query.isEmpty {
-                        model.query = ""
-                        return .handled
-                    }
-                    model.close()
-                    return .handled
-                }
-                .onKeyPress(keys: [.return]) { press in
-                    model.pasteSelected(plainText: press.modifiers.contains(.shift))
-                    return .handled
-                }
-                .onKeyPress(characters: .decimalDigits, phases: .down) { press in
-                    guard press.modifiers.contains(.command), let n = Int(press.characters), n >= 1, n <= 9 else {
-                        return .ignored
-                    }
-                    if press.modifiers.contains(.shift) {
-                        model.toggleSelectedClipInPinboard(rank: n)
-                    } else {
-                        model.pasteRank(n)
-                    }
-                    return .handled
-                }
-                .onKeyPress(characters: CharacterSet(charactersIn: "[]"), phases: .down) { press in
-                    guard press.modifiers.contains(.command) else { return .ignored }
-                    model.moveAppSelection(by: press.characters == "]" ? 1 : -1)
-                    return .handled
-                }
-                .onKeyPress(characters: CharacterSet(charactersIn: "pP"), phases: .down) { press in
-                    guard press.modifiers.contains(.command) else { return .ignored }
-                    model.togglePinSelected()
-                    return .handled
-                }
 
             if !model.query.isEmpty {
                 Button {

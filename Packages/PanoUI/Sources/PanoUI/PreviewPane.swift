@@ -42,13 +42,21 @@ struct PreviewPane: View {
             Spacer(minLength: 6)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 5) {
+                    if model.selectedURL != nil {
+                        chip("Open ⌘O", active: false, label: "Open URL") {
+                            model.openSelectedURL()
+                        }
+                        .help("Open URL (⌘O)")
+                    }
                     if item.kind == .code {
                         chip("Highlight", active: model.highlightCode, label: "Syntax highlighting") {
                             model.toggleHighlight()
                         }
+                        .help("Toggle syntax highlighting (⌘⇧H)")
                     }
                     if model.hasImage(item) {
                         chip("OCR", active: model.ocrEnabled, label: "Read text in images") { model.toggleOCR() }
+                            .help("Toggle OCR (⌘⇧O)")
                     }
                     ForEach(model.availableTransforms, id: \.id) { transform in
                         chip(
@@ -274,7 +282,7 @@ struct PreviewPane: View {
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(.separator))
                     .accessibilityLabel("Colour swatch \(hex)")
             }
-            ForEach(formats) { format in
+            ForEach(Array(formats.enumerated()), id: \.element.id) { index, format in
                 Button {
                     model.pasteText(format.value)
                 } label: {
@@ -283,6 +291,11 @@ struct PreviewPane: View {
                             .frame(width: 68, alignment: .leading)
                         Text(format.value).font(Theme.previewBody).textSelection(.enabled)
                         Spacer()
+                        if index < 5 {
+                            Text("⌥\(index + 1)")
+                                .font(Theme.chipFont)
+                                .foregroundStyle(Theme.secondary(scheme))
+                        }
                     }
                     .contentShape(Rectangle())
                 }
@@ -333,7 +346,16 @@ struct PreviewPane: View {
             return "⏎ \(verb) image · ⇧⏎ \(verb) text · ⌘P pin"
         }
         if model.activeTransform != nil {
-            return "⏎ \(verb) transformed · ⇧⏎ raw · ⌘P pin"
+            return "⏎ \(verb) transformed · ⇧⏎ raw · ⌘T transform"
+        }
+        if model.selectedURL != nil {
+            if !model.availableTransforms.isEmpty {
+                return "⏎ \(verb) · ⌘O open · ⌘T transform · ⌘P pin"
+            }
+            return "⏎ \(verb) · ⌘O open · ⌘P pin · ⌘⌫ delete"
+        }
+        if !model.availableTransforms.isEmpty {
+            return "⏎ \(verb) · ⇧⏎ raw · ⌘T transform · ⌘P pin"
         }
         if model.selectedPinboardId != nil {
             return "⏎ \(verb) · ⇧⏎ raw · ⌘P pin · ⌘⌫ remove from board"
