@@ -10,8 +10,8 @@ struct ClipDrag: Codable, Transferable {
     var kind: Clip.Kind
     var text: String
 
-    /// Loads a clip's stored representations on demand; wired to the store by `PanelModel`.
-    nonisolated(unsafe) static var payload: @Sendable (Int64) async -> [(uti: String, data: Data)] = { _ in [] }
+    /// Loads a single stored representation on demand; wired to the store by `PanelModel`.
+    nonisolated(unsafe) static var payload: @Sendable (Int64, String) async -> Data? = { _, _ in nil }
 
     init(_ item: ClipListItem) {
         id = item.id
@@ -35,7 +35,7 @@ struct ClipDrag: Codable, Transferable {
     }
 
     private static func imageBytes(_ id: Int64, _ uti: String) async throws -> Data {  // any stored representation
-        guard let data = await payload(id).first(where: { $0.uti == uti })?.data else {
+        guard let data = await payload(id, uti) else {
             throw CocoaError(.fileNoSuchFile)
         }
         return data

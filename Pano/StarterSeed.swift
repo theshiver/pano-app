@@ -47,7 +47,7 @@ enum StarterSeed {
         let ids = (try? await store.insertAll(samples, now: now)) ?? []
         if let imageId = ids.last, samples.count == 3,
             let png = samples[2].representations.first?.data,
-            let text = await OCRService.recognizeText(in: png)
+            case .text(let text) = await OCRService.recognizeText(in: png)
         {
             try? await store.setOCRText(text, id: imageId)
         }

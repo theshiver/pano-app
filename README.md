@@ -10,7 +10,7 @@ A free, open-source, strictly local clipboard manager for macOS. Unlimited SQLit
 
 **[Download DMG (Auto-Paste)](https://github.com/theshiver/pano-app/releases/latest)** · [Mac App Store (Sandboxed)](https://apps.apple.com/app/id6812981549) · [Website](https://pano-app.com) · [☕ Buy me a coffee](https://buymeacoffee.com/cancetin) · [Changelog](CHANGELOG.md)
 
-<sub>Free forever · MIT Open Source · Zero network access · Zero telemetry · macOS 15.4+</sub>
+<sub>Free forever · MIT Open Source · Local-only clipboard · Zero telemetry · macOS 15.4+</sub>
 
 <br>
 
@@ -32,7 +32,7 @@ Choose the free build that fits your workflow:
 
 | Build | How to install | Paste behaviour |
 |---|---|---|
-| **Direct DMG / Homebrew** (`PanoDirect`) | Download `Pano-1.1.1.dmg` from [GitHub Releases](https://github.com/theshiver/pano-app/releases/latest) or run `brew install --cask theshiver/tap/pano` | Includes optional Auto-Paste (`Return` presses `⌘V` once Accessibility is granted) and optional in-app GitHub Releases update checks. See the [Auto-Paste setup guide](https://pano-app.com/auto-paste-setup/). |
+| **Direct DMG / Homebrew** (`PanoDirect`) | Download the latest DMG from [GitHub Releases](https://github.com/theshiver/pano-app/releases/latest) or run `brew install --cask theshiver/tap/pano` | Includes optional Auto-Paste (`Return` presses `⌘V` once Accessibility is granted) and optional in-app GitHub Releases update checks. See the [Auto-Paste setup guide](https://pano-app.com/auto-paste-setup/). |
 | **Mac App Store** (`Pano`) | Install from the [Mac App Store](https://apps.apple.com/app/id6812981549) | Strictly sandboxed, copy-only (`Return` puts the clip on your clipboard, you press `⌘V`), with zero Accessibility or synthetic-event APIs. |
 
 ## Features
