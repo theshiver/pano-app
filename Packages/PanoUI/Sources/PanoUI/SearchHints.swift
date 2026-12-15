@@ -2,9 +2,10 @@ import SwiftUI
 
 /// The empty search field's placeholder: "Search" plus one example filter at a time, each sliding
 /// in from below and out through the top every few seconds so people discover the syntax without
-/// reading a manual. Reduce Motion swaps without sliding.
+/// reading a manual. Reduce Motion swaps immediately without animation.
 struct SearchHints: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var index = 0
 
@@ -13,28 +14,40 @@ struct SearchHints: View {
     ]
 
     var body: some View {
-        HStack(spacing: 0) {
-            Text("Search  ")
-            Text("try ")
-            Text(Self.hints[index])
+        ZStack(alignment: .leading) {
+            Text(Self.placeholder(for: Self.hints[index]))
                 .id(index)
                 .transition(
                     reduceMotion
-                        ? .opacity
+                        ? .identity
                         : .asymmetric(
                             insertion: .move(edge: .bottom).combined(with: .opacity),
                             removal: .move(edge: .top).combined(with: .opacity)))
         }
         .font(Theme.searchFont)
-        .foregroundStyle(Theme.secondary(scheme).opacity(0.7))
+        .foregroundStyle(
+            contrast == .increased
+                ? Theme.secondary(scheme, contrast: contrast)
+                : Theme.secondary(scheme, contrast: contrast).opacity(0.7)
+        )
         .clipped()
         .allowsHitTesting(false)
         .accessibilityHidden(true)  // the field's own accessibility label covers it
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
-                withAnimation(.easeInOut(duration: 0.35)) { index = (index + 1) % Self.hints.count }
+                guard !Task.isCancelled else { break }
+                let next = (index + 1) % Self.hints.count
+                if reduceMotion {
+                    index = next
+                } else {
+                    withAnimation(.easeInOut(duration: 0.35)) { index = next }
+                }
             }
         }
+    }
+
+    nonisolated static func placeholder(for hint: String, bundle: Bundle = .module) -> String {
+        String(localized: "Search  try \(hint)", bundle: bundle)
     }
 }

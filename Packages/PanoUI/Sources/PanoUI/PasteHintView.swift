@@ -28,10 +28,10 @@ public struct PasteHintView: View {
                     RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.tertiary, lineWidth: 1))
 
             VStack(alignment: .leading, spacing: 5) {
-                Text("Copied. Press ⌘V to paste it.")
+                Text(String(localized: "Copied. Press ⌘V to paste it.", bundle: .module))
                     .font(.system(size: 13, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Don't remind me", action: onDismiss)
+                Button(String(localized: "Don't remind me", bundle: .module), action: onDismiss)
                     .buttonStyle(.link)
                     .foregroundStyle(.secondary)
                     .font(.system(size: 12))
