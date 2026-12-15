@@ -6,6 +6,30 @@ All notable changes to Pano are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-15
+
+### Added
+
+- Excluded apps can be limited to specific clip types (text, code, images and so
+  on), and can be added from a list of running apps or by picking several at once.
+- VoiceOver actions on clips (paste or copy, plain text, pin, delete), clearer
+  labels, and support for Increase Contrast and Reduce Motion in the panel.
+- Direct build: update downloads can be cancelled and retried, with plain error
+  messages. Onboarding now asks before turning on automatic update checks.
+
+### Fixed
+
+- The last thing copied while capture was paused is no longer recorded when
+  capture resumes.
+- Deleted clips are overwritten on disk instead of lingering in free database
+  pages, and the history folder is readable only by your user account.
+- Rendered Markdown keeps only `http`, `https` and `mailto` links.
+
+### Changed
+
+- The panel does less work when it opens, previews load only the data they show,
+  and pinning or re-copying a large clip no longer re-indexes its text.
+
 ## [1.1.2] - 2026-11-30
 
 ### Added
