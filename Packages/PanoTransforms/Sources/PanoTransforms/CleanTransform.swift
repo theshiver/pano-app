@@ -8,10 +8,6 @@ public struct CleanTransform: Transform {
     public let title = "Clean"
     public init() {}
 
-    private static let spacesAndTabs = #/[ \t]+/#
-    private static let trailingSpacesBeforeNewline = #/ *\n/#
-    private static let excessNewlines = #/\n{3,}/#
-
     public func applies(to text: String) -> Bool {
         let scalars = text.unicodeScalars
         guard let first = scalars.first, let last = scalars.last else { return false }
@@ -47,9 +43,9 @@ public struct CleanTransform: Transform {
     private func cleaned(_ text: String) -> String {
         var s = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
         s = s.replacingOccurrences(of: "\u{00AD}", with: "")  // soft hyphen
-        s = s.replacing(Self.spacesAndTabs, with: " ")
-        s = s.replacing(Self.trailingSpacesBeforeNewline, with: "\n")  // trailing spaces
-        s = s.replacing(Self.excessNewlines, with: "\n\n")  // blank-line runs
+        s = s.replacing(#/[ \t]+/#, with: " ")
+        s = s.replacing(#/ *\n/#, with: "\n")  // trailing spaces
+        s = s.replacing(#/\n{3,}/#, with: "\n\n")  // blank-line runs
         return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
