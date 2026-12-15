@@ -79,12 +79,14 @@ final class SettingsController {
             navigation.selectedTab = tab
         }
         if let window {
+            exclusion?.feedbackMessage = nil
             refreshExclusions()
+            refreshRunningApps()
             activateWindow(window)
             return
         }
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: supportsAutoPaste ? 540 : 470),
+            contentRect: NSRect(x: 0, y: 0, width: 520, height: supportsAutoPaste ? 540 : 470),
             styleMask: [.titled, .closable], backing: .buffered, defer: false
         )
         window.isReleasedWhenClosed = false
@@ -92,10 +94,16 @@ final class SettingsController {
         window.center()
         let exclusion = ExclusionModel(
             onAdd: { [weak self] in self?.pickAppToExclude() },
-            onRemove: { [weak self] bundleId in self?.removeExcludedApp(bundleId) }
+            onAddRunningApp: { [weak self] app in self?.addRunningApp(app) },
+            onUpdateKinds: { [weak self] bundleId, kinds in
+                self?.updateExcludedKinds(bundleId: bundleId, kinds: kinds)
+            },
+            onRemove: { [weak self] bundleId in self?.removeExcludedApp(bundleId) },
+            onRefreshRunningApps: { [weak self] in self?.refreshRunningApps() }
         )
         self.exclusion = exclusion
         refreshExclusions()
+        refreshRunningApps()
 
         window.contentView = NSHostingView(
             rootView: SettingsView(
@@ -155,18 +163,78 @@ final class SettingsController {
         }
     }
 
+    private func refreshRunningApps() {
+        let selfBundleId = Bundle.main.bundleIdentifier
+        var seen = Set<String>()
+        let apps = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && !$0.isTerminated }
+            .compactMap { app -> ExclusionModel.RunningApp? in
+                guard let bundleId = app.bundleIdentifier, bundleId != selfBundleId else { return nil }
+                guard seen.insert(bundleId).inserted else { return nil }
+                let name = app.localizedName ?? bundleId
+                return ExclusionModel.RunningApp(bundleId: bundleId, displayName: name)
+            }
+            .sorted { $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending }
+        exclusion?.runningApps = apps
+    }
+
+    private func addRunningApp(_ app: ExclusionModel.RunningApp) {
+        Task { @MainActor in
+            let existing = (try? await store.excludedBundleIds()) ?? []
+            if existing.contains(app.bundleId) {
+                exclusion?.feedbackMessage = String(localized: "\(app.displayName) is already excluded.")
+                return
+            }
+            try? await store.addExcludedApp(bundleId: app.bundleId, displayName: app.displayName)
+            exclusion?.feedbackMessage = nil
+            refreshExclusions()
+            onExclusionsChanged()
+        }
+    }
+
     private func pickAppToExclude() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
-        panel.allowsMultipleSelection = false
+        panel.allowsMultipleSelection = true
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.prompt = String(localized: "Exclude")
-        guard panel.runModal() == .OK, let url = panel.url,
-            let bundle = Bundle(url: url), let bundleId = bundle.bundleIdentifier
-        else { return }
-        let name = FileManager.default.displayName(atPath: url.path)
+        guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+        let urls = panel.urls
         Task { @MainActor in
-            try? await store.addExcludedApp(bundleId: bundleId, displayName: name)
+            var existing = (try? await store.excludedBundleIds()) ?? []
+            var addedCount = 0
+            var duplicateNames: [String] = []
+            var invalidCount = 0
+
+            for url in urls {
+                guard let bundle = Bundle(url: url), let bundleId = bundle.bundleIdentifier else {
+                    invalidCount += 1
+                    continue
+                }
+                let name = FileManager.default.displayName(atPath: url.path)
+                if existing.contains(bundleId) {
+                    duplicateNames.append(name)
+                    continue
+                }
+                try? await store.addExcludedApp(bundleId: bundleId, displayName: name)
+                existing.insert(bundleId)
+                addedCount += 1
+            }
+
+            if addedCount > 0 {
+                refreshExclusions()
+                onExclusionsChanged()
+            }
+            exclusion?.feedbackMessage = Self.selectionFeedback(
+                addedCount: addedCount, duplicateNames: duplicateNames, invalidCount: invalidCount
+            )
+        }
+    }
+
+    private func updateExcludedKinds(bundleId: String, kinds: Set<Clip.Kind>?) {
+        Task { @MainActor in
+            try? await store.updateExcludedKinds(bundleId: bundleId, excludedKinds: kinds)
+            exclusion?.feedbackMessage = nil
             refreshExclusions()
             onExclusionsChanged()
         }
@@ -175,9 +243,35 @@ final class SettingsController {
     private func removeExcludedApp(_ bundleId: String) {
         Task { @MainActor in
             try? await store.removeExcludedApp(bundleId: bundleId)
+            exclusion?.feedbackMessage = nil
             refreshExclusions()
             onExclusionsChanged()
         }
+    }
+
+    private static func selectionFeedback(
+        addedCount: Int, duplicateNames: [String], invalidCount: Int
+    ) -> String? {
+        guard !duplicateNames.isEmpty || invalidCount > 0 else { return nil }
+        var parts: [String] = []
+        if duplicateNames.count == 1, let name = duplicateNames.first {
+            parts.append(String(localized: "\(name) is already excluded."))
+        } else if duplicateNames.count > 1 {
+            parts.append(String(localized: "\(duplicateNames.count) apps were already excluded."))
+        }
+        if invalidCount == 1 {
+            parts.append(String(localized: "1 item could not be excluded (missing bundle identifier)."))
+        } else if invalidCount > 1 {
+            parts.append(String(localized: "\(invalidCount) items could not be excluded (missing bundle identifier)."))
+        }
+        if addedCount > 0 {
+            let added =
+                addedCount == 1
+                ? String(localized: "Added 1 app.")
+                : String(localized: "Added \(addedCount) apps.")
+            parts.insert(added, at: 0)
+        }
+        return parts.joined(separator: " ")
     }
 
     private static func currentLaunchAtLoginStatus() -> LaunchAtLoginResult {

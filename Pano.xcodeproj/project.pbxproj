@@ -10,19 +10,18 @@
 		23077BA48DBF6C69EAFAD2AA /* PanoCore in Frameworks */ = {isa = PBXBuildFile; productRef = 977794DDCB01F542A74826C4 /* PanoCore */; };
 		23B282D55B2A4C79C5D5282C /* ReviewPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = E539C75FB2DAFB03915621E8 /* ReviewPrompt.swift */; };
 		24FA4D039A606A0170D6C3B5 /* DemoSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 488F53709542ADC45AED374A /* DemoSeed.swift */; };
+		2EB4999F201C4DD0E38557FB /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 4CF70729464965567762B857 /* Localizable.xcstrings */; };
 		430F6D67F56A280BB5C29D37 /* PanoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 168A8E4B981B98CCA2740F4B /* PanoApp.swift */; };
 		4FC63B10B3333A660384FDEF /* StarterSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C0F1FCBD5089988341C7079 /* StarterSeed.swift */; };
 		64AE79A5DE492601C33E84D7 /* GlobalHotKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 270C2DEAC2E2FAF5ECBC43BE /* GlobalHotKey.swift */; };
 		79300C362BFA1D525B0CDE30 /* OnboardingController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 707D3D9A586C284DAA7F2E30 /* OnboardingController.swift */; };
 		A0B4542367938D92CD49F5E9 /* UpdateService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B12E5250E96438C9FAF9A22 /* UpdateService.swift */; };
 		A6FB8047E604EDBCAC3E859E /* AutoPasteService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EBF72A1FDF51989AF1F90FB /* AutoPasteService.swift */; };
-		AA2D52B35E60623C8C1D24B9 /* PanoUI in Frameworks */ = {isa = PBXBuildFile; productRef = 8992C5DECD288DF58410A7C3 /* PanoUI */; };
 		BDAFC0B4C1A158B9AEBEC12C /* PasteHintController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9F36AE05A7FC5F0C8652CA1 /* PasteHintController.swift */; };
 		C1847B4C8120C84E96B4AF1F /* PanoStore in Frameworks */ = {isa = PBXBuildFile; productRef = 6F9568E340008D408C1E2903 /* PanoStore */; };
-		D8FBD0161FA8AD0F8FDB5954 /* PanoTransforms in Frameworks */ = {isa = PBXBuildFile; productRef = C56539CEB87A16AEA90C5B55 /* PanoTransforms */; };
+		D8FBD0161FA8AD0F8FDB5954 /* PanoUI in Frameworks */ = {isa = PBXBuildFile; productRef = 8992C5DECD288DF58410A7C3 /* PanoUI */; };
 		DD5C20F4F455D9EDD71BBCFC /* SettingsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6719E02E5C5FD69BDE43AB3B /* SettingsController.swift */; };
 		E0836501AEA113ACD3D26993 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B94400302E890E027583C578 /* Assets.xcassets */; };
-		A1B2C3D4E5F60718293A4B5C /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 1A2B3C4D5E6F708192A3B4C5 /* Localizable.xcstrings */; };
 		E5E28B945B3C06AC280BEE97 /* PanelController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AA7E5789C48C705E6B1FDA2 /* PanelController.swift */; };
 		F0B4ABE62C96658817473B01 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24816FD7623B37E865E76662 /* AppDelegate.swift */; };
 /* End PBXBuildFile section */
@@ -37,6 +36,7 @@
 		2EBF72A1FDF51989AF1F90FB /* AutoPasteService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutoPasteService.swift; sourceTree = "<group>"; };
 		3CEC72F0359DFAF3B509770D /* PanoStore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PanoStore; path = Packages/PanoStore; sourceTree = SOURCE_ROOT; };
 		488F53709542ADC45AED374A /* DemoSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoSeed.swift; sourceTree = "<group>"; };
+		4CF70729464965567762B857 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		4FB6A4D5645A7B9973F456BF /* PanoTransforms */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PanoTransforms; path = Packages/PanoTransforms; sourceTree = SOURCE_ROOT; };
 		6719E02E5C5FD69BDE43AB3B /* SettingsController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsController.swift; sourceTree = "<group>"; };
 		6A218AC9DEFFD58C4B5CE29A /* PanoUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = PanoUI; path = Packages/PanoUI; sourceTree = SOURCE_ROOT; };
@@ -44,7 +44,6 @@
 		9B12E5250E96438C9FAF9A22 /* UpdateService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateService.swift; sourceTree = "<group>"; };
 		AF22A45DD1021A67EE7E2992 /* Pano.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Pano.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B94400302E890E027583C578 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		1A2B3C4D5E6F708192A3B4C5 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		C9F36AE05A7FC5F0C8652CA1 /* PasteHintController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasteHintController.swift; sourceTree = "<group>"; };
 		E539C75FB2DAFB03915621E8 /* ReviewPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPrompt.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -56,8 +55,7 @@
 			files = (
 				23077BA48DBF6C69EAFAD2AA /* PanoCore in Frameworks */,
 				C1847B4C8120C84E96B4AF1F /* PanoStore in Frameworks */,
-				D8FBD0161FA8AD0F8FDB5954 /* PanoTransforms in Frameworks */,
-				AA2D52B35E60623C8C1D24B9 /* PanoUI in Frameworks */,
+				D8FBD0161FA8AD0F8FDB5954 /* PanoUI in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -80,10 +78,10 @@
 			children = (
 				24816FD7623B37E865E76662 /* AppDelegate.swift */,
 				B94400302E890E027583C578 /* Assets.xcassets */,
-				1A2B3C4D5E6F708192A3B4C5 /* Localizable.xcstrings */,
 				2EBF72A1FDF51989AF1F90FB /* AutoPasteService.swift */,
 				488F53709542ADC45AED374A /* DemoSeed.swift */,
 				270C2DEAC2E2FAF5ECBC43BE /* GlobalHotKey.swift */,
+				4CF70729464965567762B857 /* Localizable.xcstrings */,
 				707D3D9A586C284DAA7F2E30 /* OnboardingController.swift */,
 				2AA7E5789C48C705E6B1FDA2 /* PanelController.swift */,
 				168A8E4B981B98CCA2740F4B /* PanoApp.swift */,
@@ -132,7 +130,6 @@
 			packageProductDependencies = (
 				977794DDCB01F542A74826C4 /* PanoCore */,
 				6F9568E340008D408C1E2903 /* PanoStore */,
-				C56539CEB87A16AEA90C5B55 /* PanoTransforms */,
 				8992C5DECD288DF58410A7C3 /* PanoUI */,
 			);
 			productName = Pano;
@@ -186,7 +183,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E0836501AEA113ACD3D26993 /* Assets.xcassets in Resources */,
-				A1B2C3D4E5F60718293A4B5C /* Localizable.xcstrings in Resources */,
+				2EB4999F201C4DD0E38557FB /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -288,7 +285,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.2;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cancetin.pano;
 				PRODUCT_NAME = Pano;
 				SDKROOT = macosx;
@@ -369,7 +366,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.2;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cancetin.pano;
 				PRODUCT_NAME = Pano;
 				SDKROOT = macosx;
@@ -457,7 +454,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.2;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cancetin.pano;
 				PRODUCT_NAME = Pano;
 				SDKROOT = macosx;
@@ -545,7 +542,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.2;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.cancetin.pano;
 				PRODUCT_NAME = Pano;
 				SDKROOT = macosx;
@@ -610,10 +607,6 @@
 		977794DDCB01F542A74826C4 /* PanoCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = PanoCore;
-		};
-		C56539CEB87A16AEA90C5B55 /* PanoTransforms */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = PanoTransforms;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

@@ -33,7 +33,7 @@ public struct HotKeyRecorderField: NSViewRepresentable {
             title = display
             target = self
             action = #selector(startRecording)
-            setAccessibilityLabel("Record global shortcut")
+            setAccessibilityLabel(String(localized: "Record global shortcut", bundle: .module))
         }
 
         @available(*, unavailable)
@@ -47,7 +47,7 @@ public struct HotKeyRecorderField: NSViewRepresentable {
 
         @objc private func startRecording() {
             recording = true
-            title = String(localized: "Press keys…")
+            title = String(localized: "Press keys…", bundle: .module)
             window?.makeFirstResponder(self)
         }
 
