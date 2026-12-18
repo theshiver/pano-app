@@ -85,8 +85,7 @@ wrong wastes days:
 
 Responses to Can: Turkish for discussion, English for code and technical writing. Guessing about macOS APIs and entitlements costs a day: say when unsure.
 
-## Commits and branches
+## Commits
 
 - Conventional commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`), one logical change each.
-- Branch per feature (`feat/transform-bar`, `fix/panel-focus`); never commit to `main` directly once the repo is public.
 - Never commit `*.xcuserdatad`, provisioning profiles, signing certificates, API keys, the user's own clipboard database.
