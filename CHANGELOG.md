@@ -6,6 +6,13 @@ All notable changes to Pano are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-29
+
+### Changed
+
+- Maintenance release. The app works the same as 1.2.0; only its App Store
+  listing was updated.
+
 ## [1.2.0] - 2026-12-15
 
 ### Added
